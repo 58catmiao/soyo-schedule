@@ -12,7 +12,7 @@ import { Linking } from 'react-native';
 
 export const REPO = '58catmiao/soyo-schedule';
 /** Gitee 上的镜像仓库，约定与 GitHub 同名；没建之前这里会 404，自动落回 GitHub */
-export const GITEE_REPO = '58catmiao/soyo-schedule';
+export const GITEE_REPO = 'catmiao58/soyo-schedule';
 
 export const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 export const GITEE_RELEASES_PAGE = `https://gitee.com/${GITEE_REPO}/releases`;

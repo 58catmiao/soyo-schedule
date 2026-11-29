@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://gitee.com/api/v5';
-const DEFAULT_REPO = '58catmiao/soyo-schedule';
+const DEFAULT_REPO = 'catmiao58/soyo-schedule';
 
 function arg(name, fallback = null) {
   const index = process.argv.indexOf(`--${name}`);
