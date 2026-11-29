@@ -105,7 +105,7 @@ export default function App() {
     deleteTodo,
   } = useTodoActions(commit);
 
-  const { updateInfo, updateStatus, checkUpdate, installView, install, cancelInstall } =
+  const { updateInfo, updateStatus, checkUpdate, updateChecked, installView, install, cancelInstall } =
     useUpdateCheck();
 
   useEffect(() => {
@@ -352,6 +352,7 @@ export default function App() {
             onClearCourses={handleClearCourses}
             updateInfo={updateInfo}
             updateStatus={updateStatus}
+            updateChecked={updateChecked}
             onCheckUpdate={() => {
               void checkUpdate(true);
             }}

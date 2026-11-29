@@ -13,13 +13,20 @@ import {
   shareImportLog,
   type ImportLogEntry,
 } from '../importLog';
-import type { UpdateInfo, UpdateStatus } from '../updater';
+import type { UpdateInfo, UpdateSource, UpdateStatus } from '../updater';
 import type { InstallView } from '../hooks/useUpdateCheck';
 
 /** 字节 → 「12.3 MB」；拿不到长度（-1）时给个破折号 */
 function formatMB(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** 更新源的显示名：写清楚是从哪拿的，用户才看得出有没有走国内源 */
+function sourceLabel(source: UpdateSource | null | undefined): string {
+  if (source === 'gitee') return 'Gitee';
+  if (source === 'github') return 'GitHub';
+  return '未检查';
 }
 
 interface Props {
@@ -43,6 +50,8 @@ interface Props {
   onClearCourses: () => void;
   updateInfo: UpdateInfo | null;
   updateStatus: UpdateStatus;
+  /** 最近一次检查用的源，界面用它写「来自 Gitee / GitHub」 */
+  updateChecked: { source: UpdateSource | null; latest: string | null };
   onCheckUpdate: () => void;
   onOpenUpdate: () => void;
   /** 应用内下载 + 调起安装器的状态 */
@@ -106,6 +115,7 @@ export function SettingsScreen({
   onClearCourses,
   updateInfo,
   updateStatus,
+  updateChecked,
   onCheckUpdate,
   onOpenUpdate,
   installView,
@@ -280,6 +290,9 @@ export function SettingsScreen({
         {updateInfo ? (
           <View style={styles.updateBox}>
             <Text style={styles.updateTitle}>新版本 {updateInfo.version}</Text>
+            <Text style={styles.updateSource}>
+              下载源 {sourceLabel(updateInfo.source)} · 首选国内直连，失败自动换另一个源
+            </Text>
             {updateInfo.notes ? <Text style={styles.updateNotes}>{updateInfo.notes}</Text> : null}
 
             {installView.state === 'downloading' ? (
@@ -337,7 +350,7 @@ export function SettingsScreen({
                 : updateStatus === 'error'
                   ? '连接失败，点击重试'
                   : updateStatus === 'latest'
-                    ? '已是最新'
+                    ? `已是最新 · 来自 ${sourceLabel(updateChecked.source)}`
                     : '点击检查'
             }
             onPress={onCheckUpdate}
@@ -444,6 +457,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   updateTitle: { fontSize: t.body, fontWeight: '700', color: colors.primaryInk },
+  updateSource: { marginTop: 4, fontSize: t.micro, color: colors.inkSoft },
   updateNotes: {
     marginTop: 6,
     fontSize: t.micro,

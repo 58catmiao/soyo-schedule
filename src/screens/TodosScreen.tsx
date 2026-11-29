@@ -100,7 +100,8 @@ export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }
             <Text style={styles.textBtn}>＋ 新建</Text>
           </Pressable>
         </View>
-        <Text style={styles.summary}>{summary}</Text>
+        {/* 空状态那行「暂无待办」已经说明问题了，标题下就不再重复一遍 */}
+        {todos.length > 0 ? <Text style={styles.summary}>{summary}</Text> : null}
 
         {groups.length === 0 ? (
           <View style={styles.empty}>

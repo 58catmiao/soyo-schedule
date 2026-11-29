@@ -3,11 +3,12 @@ import Constants from 'expo-constants';
 import {
   AUTO_CHECK_INTERVAL_MS,
   apkUrlsOf,
-  fetchLatestRelease,
+  checkForUpdate,
   openUpdate,
   readLastCheck,
   writeLastCheck,
   type UpdateInfo,
+  type UpdateSource,
   type UpdateStatus,
 } from '../updater';
 import { canInstallInApp, downloadApk, installApk } from '../apkUpdate';
@@ -32,6 +33,11 @@ const IDLE_VIEW: InstallView = { state: 'idle', ratio: 0, received: 0, total: 0,
 export function useUpdateCheck() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [status, setStatus] = useState<UpdateStatus>('idle');
+  /** 最近一次检查是谁答的话、对方最新版本号多少——界面拿它写「来自 Gitee / GitHub」 */
+  const [checked, setChecked] = useState<{ source: UpdateSource | null; latest: string | null }>({
+    source: null,
+    latest: null,
+  });
   const [installView, setInstallView] = useState<InstallView>(IDLE_VIEW);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -43,10 +49,11 @@ export function useUpdateCheck() {
     }
     setStatus('checking');
     try {
-      const latest = await fetchLatestRelease(current);
+      const result = await checkForUpdate(current);
       await writeLastCheck(Date.now());
-      setInfo(latest);
-      setStatus(latest ? 'available' : 'latest');
+      setChecked({ source: result.source, latest: result.latest });
+      setInfo(result.update);
+      setStatus(result.update ? 'available' : 'latest');
     } catch {
       setStatus('error');
     }
@@ -122,5 +129,14 @@ export function useUpdateCheck() {
     }
   }, [info]);
 
-  return { updateInfo: info, updateStatus: status, checkUpdate: check, installView, install, cancelInstall };
+  return {
+    updateInfo: info,
+    updateStatus: status,
+    checkUpdate: check,
+    /** 最近一次检查用到的源和对方版本（没检查过都是 null） */
+    updateChecked: checked,
+    installView,
+    install,
+    cancelInstall,
+  };
 }

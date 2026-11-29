@@ -131,11 +131,24 @@ async function fetchGithubRelease(): Promise<RawRelease | null> {
 }
 
 /**
+ * 一次检查的结果。
+ * 即使没有新版本也把「谁答的话」「对方最新版本是多少」带回来，
+ * 界面上才能写清「已是最新（来自 Gitee）」——不然用户没法判断是不是还在走 GitHub。
+ */
+export interface CheckResult {
+  update: UpdateInfo | null;
+  /** 这次是从哪个源拿到最新版本号的 */
+  source: UpdateSource | null;
+  /** 对方给的最新版本号（可能不比当前新） */
+  latest: string | null;
+}
+
+/**
  * 查最新版本：两个源并行问，取版本最高的。
  * 两个源都连不上才抛错（交给调用方显示人话）；
- * 都答话了但没有比当前新的，返回 null。
+ * 都答话了但没有比当前新的，update 为 null。
  */
-export async function fetchLatestRelease(currentVersion: string): Promise<UpdateInfo | null> {
+export async function checkForUpdate(currentVersion: string): Promise<CheckResult> {
   const settled = await Promise.allSettled([fetchGiteeRelease(), fetchGithubRelease()]);
   const found: { release: RawRelease; source: UpdateSource }[] = [];
   settled.forEach((result, index) => {
@@ -148,7 +161,7 @@ export async function fetchLatestRelease(currentVersion: string): Promise<Update
     if (settled.every((result) => result.status === 'rejected')) {
       throw new Error('两个更新源都连不上');
     }
-    return null;
+    return { update: null, source: null, latest: null };
   }
 
   // 版本高的在前；版本一样时 Gitee 在前（国内下载快）
@@ -159,7 +172,10 @@ export async function fetchLatestRelease(currentVersion: string): Promise<Update
   });
 
   const best = found[0];
-  if (compareVersions(best.release.version, currentVersion) <= 0) return null;
+  const headline = { source: best.source, latest: best.release.version };
+  if (compareVersions(best.release.version, currentVersion) <= 0) {
+    return { update: null, ...headline };
+  }
 
   const mirrors = found
     .slice(1)
@@ -167,12 +183,15 @@ export async function fetchLatestRelease(currentVersion: string): Promise<Update
     .filter((url): url is string => Boolean(url) && url !== best.release.apkUrl);
 
   return {
-    version: best.release.version,
-    notes: best.release.notes,
-    apkUrl: best.release.apkUrl,
-    apkMirrors: mirrors,
-    pageUrl: best.release.pageUrl,
-    source: best.source,
+    ...headline,
+    update: {
+      version: best.release.version,
+      notes: best.release.notes,
+      apkUrl: best.release.apkUrl,
+      apkMirrors: mirrors,
+      pageUrl: best.release.pageUrl,
+      source: best.source,
+    },
   };
 }
 
