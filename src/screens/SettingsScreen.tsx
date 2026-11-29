@@ -14,6 +14,13 @@ import {
   type ImportLogEntry,
 } from '../importLog';
 import type { UpdateInfo, UpdateStatus } from '../updater';
+import type { InstallView } from '../hooks/useUpdateCheck';
+
+/** 字节 → 「12.3 MB」；拿不到长度（-1）时给个破折号 */
+function formatMB(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 
 interface Props {
   semester: Semester;
@@ -38,6 +45,10 @@ interface Props {
   updateStatus: UpdateStatus;
   onCheckUpdate: () => void;
   onOpenUpdate: () => void;
+  /** 应用内下载 + 调起安装器的状态 */
+  installView: InstallView;
+  onInstall: () => void;
+  onCancelInstall: () => void;
 }
 
 /** 一个设置分组：一张毛玻璃卡，里面用缩进细线分行 */
@@ -97,6 +108,9 @@ export function SettingsScreen({
   updateStatus,
   onCheckUpdate,
   onOpenUpdate,
+  installView,
+  onInstall,
+  onCancelInstall,
 }: Props) {
   const topPad = safeTop();
   const [clearArmed, setClearArmed] = useState(false);
@@ -267,15 +281,52 @@ export function SettingsScreen({
           <View style={styles.updateBox}>
             <Text style={styles.updateTitle}>新版本 {updateInfo.version}</Text>
             {updateInfo.notes ? <Text style={styles.updateNotes}>{updateInfo.notes}</Text> : null}
-            <Pressable
-              onPress={onOpenUpdate}
-              style={({ pressed }) => [styles.updateBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.updateBtnText}>下载更新</Text>
-            </Pressable>
-            <Text style={styles.updateHint}>
-              下载完成后点击通知即可安装，签名未变，课表数据保留。
-            </Text>
+
+            {installView.state === 'downloading' ? (
+              <View style={styles.updateProgress}>
+                <View style={styles.updateProgressTrack}>
+                  <View
+                    style={[
+                      styles.updateProgressFill,
+                      { width: `${Math.round(installView.ratio * 100)}%` as `${number}%` },
+                    ]}
+                  />
+                </View>
+                <View style={styles.updateProgressRow}>
+                  <Text style={styles.updateHint}>
+                    {installView.total > 0
+                      ? `下载中 ${Math.round(installView.ratio * 100)}% · ${formatMB(
+                          installView.received
+                        )} / ${formatMB(installView.total)}`
+                      : `已下载 ${formatMB(installView.received)}`}
+                  </Text>
+                  <Pressable onPress={onCancelInstall} hitSlop={12}>
+                    <Text style={styles.updateLink}>取消</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <>
+                <Pressable
+                  onPress={onInstall}
+                  style={({ pressed }) => [styles.updateBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.updateBtnText}>
+                    {installView.state === 'installing' ? '正在打开安装器…' : '下载并安装'}
+                  </Text>
+                </Pressable>
+                <Pressable onPress={onOpenUpdate} hitSlop={10} style={styles.updateAltHit}>
+                  <Text style={styles.updateLink}>改用浏览器下载</Text>
+                </Pressable>
+              </>
+            )}
+
+            {installView.message ? (
+              <Text style={styles.updateWarn}>{installView.message}</Text>
+            ) : null}
+            {installView.state === 'idle' && !installView.message ? (
+              <Text style={styles.updateHint}>下载完直接弹出系统安装器；签名未变，课表数据保留。</Text>
+            ) : null}
           </View>
         ) : (
           <ActionRow
@@ -408,6 +459,28 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   updateBtnText: { fontSize: t.meta, fontWeight: '700', color: colors.onPrimary },
+  updateAltHit: { alignSelf: 'flex-start', marginTop: 10 },
+  updateLink: { fontSize: t.meta, fontWeight: '600', color: colors.primaryInk },
+  updateWarn: {
+    marginTop: 10,
+    fontSize: t.micro,
+    lineHeight: 17,
+    color: colors.danger,
+  },
+  updateProgress: { marginTop: 12 },
+  updateProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(16,21,28,0.12)',
+    overflow: 'hidden',
+  },
+  updateProgressFill: { height: 6, borderRadius: 3, backgroundColor: colors.primary },
+  updateProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
   updateHint: { marginTop: 10, fontSize: t.micro, lineHeight: 17, color: colors.inkFaint },
   signature: {
     marginTop: 30,

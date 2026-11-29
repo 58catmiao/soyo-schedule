@@ -105,7 +105,8 @@ export default function App() {
     deleteTodo,
   } = useTodoActions(commit);
 
-  const { updateInfo, updateStatus, checkUpdate } = useUpdateCheck();
+  const { updateInfo, updateStatus, checkUpdate, installView, install, cancelInstall } =
+    useUpdateCheck();
 
   useEffect(() => {
     let cancelled = false;
@@ -357,6 +358,11 @@ export default function App() {
             onOpenUpdate={() => {
               if (updateInfo) void openUpdate(updateInfo);
             }}
+            installView={installView}
+            onInstall={() => {
+              void install();
+            }}
+            onCancelInstall={cancelInstall}
           />
         ) : null}
       </View>
