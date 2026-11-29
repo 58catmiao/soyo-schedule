@@ -28,7 +28,19 @@ function arg(name, fallback = null) {
 
 const dryRun = Boolean(arg('dry-run', false));
 const repo = process.env.GITEE_REPO || DEFAULT_REPO;
-const token = process.env.GITEE_TOKEN || '';
+
+/** 令牌可以放环境变量，也可以放 .env.local（已在 .gitignore 里，不会进仓库） */
+function localToken() {
+  const file = path.join(ROOT, '.env.local');
+  if (!fs.existsSync(file)) return '';
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^\s*GITEE_TOKEN\s*=\s*(.+?)\s*$/);
+    if (match) return match[1].replace(/^['"]|['"]$/g, '');
+  }
+  return '';
+}
+
+const token = process.env.GITEE_TOKEN || localToken();
 const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
 const version = appJson.expo?.version;
 if (!version) throw new Error('app.json 里没有 expo.version');
@@ -83,7 +95,12 @@ async function main() {
     return;
   }
   if (!token) {
-    throw new Error('没有 GITEE_TOKEN。先设环境变量：$env:GITEE_TOKEN = "..."（私人令牌，勾 projects 权限）');
+    throw new Error(
+      '没有令牌。二选一：\n' +
+        '  1) $env:GITEE_TOKEN = "..."（只对当前窗口生效）\n' +
+        '  2) 在项目根目录建 .env.local，写一行 GITEE_TOKEN=...（已被 .gitignore 忽略）\n' +
+        '令牌在 Gitee「设置 → 私人令牌」生成，勾 projects 权限。'
+    );
   }
 
   let release = await findRelease();
