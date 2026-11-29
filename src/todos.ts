@@ -20,49 +20,11 @@ export function todosOn(todos: Todo[], date: string): Todo[] {
   return sortTodos(todos.filter((t) => t.date === date));
 }
 
-/**
- * 今天该看见的待办：逾期未完成 + 今天的。
- * 已完成的只留今天的，否则逾期列表会越滚越长。
- */
-export function todosForToday(todos: Todo[], today: string): Todo[] {
-  return sortTodos(
-    todos.filter((t) => {
-      if (t.date === today) return true;
-      return t.date < today && !t.done;
-    })
-  );
-}
-
 /** 提醒/表头圆点用：只数没完成的 */
 export function pendingCountOn(todos: Todo[], date: string): number {
   let n = 0;
   for (const t of todos) if (t.date === date && !t.done) n += 1;
   return n;
-}
-
-export interface TodoStats {
-  /** 今天（含逾期）还没做的条数 */
-  pending: number;
-  /** 其中逾期的条数 */
-  overdue: number;
-  /** 今天做完的条数 */
-  doneToday: number;
-}
-
-export function todoStats(todos: Todo[], today: string): TodoStats {
-  let pending = 0;
-  let overdue = 0;
-  let doneToday = 0;
-  for (const t of todos) {
-    if (t.date === today) {
-      if (t.done) doneToday += 1;
-      else pending += 1;
-    } else if (t.date < today && !t.done) {
-      pending += 1;
-      overdue += 1;
-    }
-  }
-  return { pending, overdue, doneToday };
 }
 
 /** 「今天 / 明天 / 昨天 / 5 月 12 日」 */

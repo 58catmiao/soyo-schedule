@@ -1,69 +1,202 @@
 /**
- * 视觉 token。
+ * 视觉 token —— 柔光玻璃。
  *
- * 方向：把课表当成一本随身的日程纸 —— 底色是冷的纸色，文字是墨色，
- * 界面本身尽量无色，**彩色只留给课程**，这样课表一眼就有层次。
- * 主行动色用深松绿（郑大那种沉一点的绿），不用满大街的科技蓝。
+ * 方向：底色是一块有柔光的浅色玻璃台（assets/glow-bg.png 里烤好的暖橘 + 冷蓝光斑），
+ * 正文直接落在台上；只有**卡片、浮层、标签栏**才是毛玻璃（半透明白 + 1px 白描边 +
+ * 大而淡的环境影）。彩色只剩两处：主行动色赭红 #CC4520，链接与数字用钢蓝 #2B6CB0。
+ *
+ * 玻璃感靠三件事一起成立：半透明的白、白色描边、以及压在底下的柔光。
+ * 原生端不做真实背景模糊（那要额外的原生模块），网页端由 backdropFilter 补上。
  */
+import { Platform, ViewStyle } from 'react-native';
+
 export const colors = {
-  /** 纸底：冷调、略偏绿灰，避免奶油色那种「模板感」 */
-  paper: '#F1F3EF',
-  surface: '#FFFFFF',
-  /** 细分隔线 */
-  rule: '#DFE4DE',
-  ruleStrong: '#C7CEC7',
-  ink: '#14181A',
-  inkSoft: '#5E6A64',
-  inkFaint: '#98A29B',
-  /** 主行动色 */
-  pine: '#17493C',
-  pineSoft: '#E2EDE7',
-  danger: '#B8383B',
-  /** 危险色的淡底：只用来垫提示块，不直接上字 */
-  dangerSoft: '#FBEDEC',
+  /** 底色：和 glow-bg.png 的基本色一致，图片没铺满时也不跳色 */
+  bg: '#EAF0F6',
+  /** 实色表面：正文卡片、输入框这类不该透的东西 */
+  surface: '#F7F9FC',
+  /** 毛玻璃：卡片、浮层、标签栏 */
+  glass: 'rgba(247,249,252,0.72)',
+  /** 弹层用更实一点的白，字压在弹层里最清楚 */
+  glassDeep: 'rgba(251,252,254,0.88)',
+  /** 毛玻璃的那道 1px 白边 */
+  glassEdge: 'rgba(255,255,255,0.92)',
+  /** 抬头的底色：和 bg 同色但略透，内容从下面滑过时只留下淡淡的影子 */
+  veil: 'rgba(234,240,246,0.92)',
+  /** 分隔线 */
+  line: '#D5DEE8',
+  lineStrong: '#B9C7D6',
+  ink: '#10151C',
+  inkSoft: '#4F5B69',
+  /** 第三级文字：比 inkSoft 再轻一点，但仍守住小字 4.5:1 的对比度 */
+  inkFaint: '#5E6B7A',
+  /** 主行动色：只给唯一的主动作（按钮、悬浮按钮、开关），上面的字一律反白 */
+  primary: '#CC4520',
+  /** 主色系的文字色：压在浅色 / 主色浅染底上要用它，#CC4520 当字只有 3.7:1 */
+  primaryInk: '#B33A18',
+  primarySoft: '#F7E0D6',
+  onPrimary: '#FFFFFF',
+  /** 链接、图表、大字强调 */
+  link: '#2B6CB0',
+  linkSoft: '#DEEAF7',
+  danger: '#A3210F',
+  dangerSoft: '#F6E0D8',
 
   // ↓ 兼容旧代码的别名（早期组件直接用这些名字）
-  bg: '#F1F3EF',
-  border: '#DFE4DE',
-  borderStrong: '#C7CEC7',
-  text: '#14181A',
-  textSecondary: '#5E6A64',
-  textTertiary: '#98A29B',
-  accent: '#17493C',
-  accentSoft: '#E2EDE7',
+  paper: '#EAF0F6',
+  rule: '#D5DEE8',
+  ruleStrong: '#B9C7D6',
+  border: '#D5DEE8',
+  borderStrong: '#B9C7D6',
+  text: '#10151C',
+  textSecondary: '#4F5B69',
+  textTertiary: '#5E6B7A',
+  accent: '#CC4520',
+  accentSoft: '#F7E0D6',
+  pine: '#CC4520',
+  pineSoft: '#F7E0D6',
 } as const;
 
-/** 圆角：课块 9、弹层 18，其它一律 999（胶囊）或 0（分隔线） */
+/** 圆角：课块 10、卡片 18、弹层 22，其它一律 999（胶囊）或 0（分隔线） */
 export const radius = {
-  block: 9,
-  card: 14,
-  sheet: 18,
+  block: 10,
+  card: 18,
+  sheet: 22,
   pill: 999,
 } as const;
 
-/** 课块底色：淡而可辨，压在纸底上都能认出是哪门课 */
-export const coursePalette: string[] = [
-  '#D8E4F7',
-  '#F8D9DD',
-  '#D3EDD8',
-  '#FAEDC2',
-  '#E4DAF7',
-  '#FADFC9',
-  '#CFEDEC',
-  '#E6E1D3',
-];
+/** 字号阶梯：一屏最多四档，别再多 */
+export const type = {
+  micro: 11,
+  meta: 12.5,
+  body: 14,
+  bodyLg: 15,
+  title: 17,
+  display: 27,
+} as const;
+
+/** 阴影：低透明度、大模糊，带一点墨色，不要灰扑扑的默认阴影 */
+export const shadow = {
+  /** 卡片：贴地一小层 + 大范围环境影 */
+  card: {
+    shadowColor: '#10151C',
+    shadowOpacity: 0.1,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
+  },
+  /** 轻一点：列表里的小卡、提示条 */
+  soft: {
+    shadowColor: '#10151C',
+    shadowOpacity: 0.06,
+    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  /** 浮层：标签栏、弹层、悬浮按钮 */
+  float: {
+    shadowColor: '#10151C',
+    shadowOpacity: 0.16,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 12,
+  },
+} as const;
+
+/** 网页端补上真实的背景模糊；原生端是半透明白 + 白描边，靠底下的柔光成立 */
+const webBlur =
+  Platform.OS === 'web' ? ({ backdropFilter: 'blur(20px)' } as unknown as ViewStyle) : null;
+
+/** 毛玻璃卡片：拿去 spread 进 StyleSheet */
+export const glassCard: ViewStyle = {
+  backgroundColor: colors.glass,
+  borderWidth: 1,
+  borderColor: colors.glassEdge,
+  ...shadow.card,
+  ...(webBlur ?? {}),
+};
+
+/** 毛玻璃浮层（标签栏 / 弹层） */
+export const glassFloat: ViewStyle = {
+  backgroundColor: colors.glassDeep,
+  borderWidth: 1,
+  borderColor: colors.glassEdge,
+  ...shadow.float,
+  ...(webBlur ?? {}),
+};
+
+/** 弹层外壳：更实的玻璃白 + 白描边 + 浮起的影，各弹层再补自己的圆角和尺寸 */
+export const sheetSurface: ViewStyle = {
+  backgroundColor: colors.glassDeep,
+  borderWidth: 1,
+  borderColor: colors.glassEdge,
+  ...shadow.float,
+  ...(webBlur ?? {}),
+};
+
+/** 弹层背后的压暗层：不压太黑，底下的柔光还要透出来 */
+export const backdropDim: ViewStyle = {
+  backgroundColor: 'rgba(16,21,28,0.32)',
+};
 
 /**
- * 课块的淡色在白底上几乎看不见，所以细色条要压深一点才立得住。
- * 做法是把课程色朝墨色混 42%，保留色相、把它变成能当强调线用的颜色。
+ * 抬头：内容从下面滑过时压在最上面的那条。
+ * 用底色同色的薄纱而不是白，滑过去的课表只透出一层淡影，标题永远读得清；
+ * 网页端同样补上真模糊。
+ */
+export const glassHeader: ViewStyle = {
+  backgroundColor: colors.veil,
+  ...(webBlur ?? {}),
+};
+
+/**
+ * 课块的淡色放在浅底上只有一点点影子，细色条得压深、提饱和才立得住。
+ * 做法是转成 HSL，把饱和度提到 0.42 以上、亮度压到 0.42 —— 色相不变，
+ * 于是同一门课在课表里是淡块、在列表里是同一色相的深色条。
  */
 export function courseAccent(hex: string): string {
   const value = hex.replace('#', '');
-  const mix = (channel: string, base: number) =>
-    Math.round(parseInt(channel, 16) * 0.58 + base * 0.42);
-  const r = mix(value.slice(0, 2), 0x14);
-  const g = mix(value.slice(2, 4), 0x18);
-  const b = mix(value.slice(4, 6), 0x1a);
-  const toHex = (n: number) => n.toString(16).padStart(2, '0');
-  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  const r = parseInt(value.slice(0, 2), 16) / 255;
+  const g = parseInt(value.slice(2, 4), 16) / 255;
+  const b = parseInt(value.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  const l = (max + min) / 2;
+  let h = 0;
+  let sat = 0;
+  if (d !== 0) {
+    sat = d / (1 - Math.abs(2 * l - 1));
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  const S = Math.max(0.42, Math.min(0.72, sat));
+  const L = 0.42;
+  const c = (1 - Math.abs(2 * L - 1)) * S;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = L - c / 2;
+  let out: [number, number, number];
+  if (h < 60) out = [c, x, 0];
+  else if (h < 120) out = [x, c, 0];
+  else if (h < 180) out = [0, c, x];
+  else if (h < 240) out = [0, x, c];
+  else if (h < 300) out = [x, 0, c];
+  else out = [c, 0, x];
+  const toHex = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(out[0])}${toHex(out[1])}${toHex(out[2])}`;
 }
+
+/** 课块底色：淡而可辨，压在柔光底上都能认出是哪门课 */
+export const coursePalette: string[] = [
+  '#D9E6F8',
+  '#FAD9D8',
+  '#D5EDDD',
+  '#FBEFC6',
+  '#E4DCF8',
+  '#FADCC6',
+  '#CFEDEC',
+  '#E7E2D4',
+];

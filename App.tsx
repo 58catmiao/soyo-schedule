@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { AppData, Course, WEEKDAY_LABELS, Weekday } from './src/types';
 import { addDays, dateOf, parseISODate, toISODate, weekOfDate } from './src/schedule';
 import { makeInitialSemester } from './src/seed';
@@ -23,8 +23,6 @@ import { SlotActionSheet } from './src/components/SlotActionSheet';
 import WebImportSheet from './src/components/WebImportSheet';
 import { TabBar, Tab } from './src/components/TabBar';
 import { WeekScreen } from './src/screens/WeekScreen';
-import { TodayScreen } from './src/screens/TodayScreen';
-import { CoursesScreen } from './src/screens/CoursesScreen';
 import { TodosScreen } from './src/screens/TodosScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { pinTodayWidget, refreshTodayWidget } from './src/widget/refresh';
@@ -70,14 +68,6 @@ export default function App() {
     periodEnd: number;
   } | null>(null);
   /**
-   * 「现在」只给今日页用。
-   *
-   * 早先是常驻的 30 秒定时器：每跳一次都重渲染整棵树，而周视图同时挂着三张课表。
-   * 现在只有停在今日页时才走表，切过去的那一刻也先取一次最新时间。
-   */
-  const [now, setNow] = useState(() => new Date());
-
-  /**
    * 只在用户真的改动了课表时落盘。
    * 早先是在 data 一变就自动保存，结果**首次打开就会把示例数据写死进本地**，
    * 之后改示例作息表、改学期起始日，App 里永远是旧的那份——调试时会被坑。
@@ -116,13 +106,6 @@ export default function App() {
   } = useTodoActions(commit);
 
   const { updateInfo, updateStatus, checkUpdate } = useUpdateCheck();
-
-  useEffect(() => {
-    if (tab !== 'today') return undefined;
-    setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(timer);
-  }, [tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -197,9 +180,11 @@ export default function App() {
 
   if (!data) {
     return (
-      <View style={styles.boot}>
+      <View style={styles.root}>
         <StatusBar style="dark" />
-        <Text style={styles.bootText}>soyo</Text>
+        <View style={styles.boot}>
+          <Text style={styles.bootText}>soyo</Text>
+        </View>
       </View>
     );
   }
@@ -302,6 +287,8 @@ export default function App() {
 
   return (
     <View style={styles.root}>
+      {/* 柔光底：绝对定位铺满，不参与布局，页面高度只跟内容走 */}
+      <Image source={require('./assets/glow-bg.png')} style={styles.glow} resizeMode="cover" />
       <StatusBar style="dark" />
 
       <View style={styles.content}>
@@ -329,20 +316,6 @@ export default function App() {
           />
         ) : null}
 
-        {tab === 'today' ? (
-          <TodayScreen
-            semester={semester}
-            courses={courses}
-            now={now}
-            todos={data.todos ?? []}
-            onPressCourse={(c) => setDetail(c)}
-            onOpenWeek={() => setTab('week')}
-            onOpenTodo={openTodo}
-            onToggleTodo={toggleTodo}
-            onOpenTodos={() => setTab('todos')}
-          />
-        ) : null}
-
         {tab === 'todos' ? (
           <TodosScreen
             todos={data.todos ?? []}
@@ -350,15 +323,6 @@ export default function App() {
             onCreate={() => openNewTodo()}
             onOpenTodo={openTodo}
             onToggleTodo={toggleTodo}
-          />
-        ) : null}
-
-        {tab === 'courses' ? (
-          <CoursesScreen
-            semester={semester}
-            courses={courses}
-            onPressCourse={(c) => setDetail(c)}
-            onAddCourse={openAddCourse}
           />
         ) : null}
 
@@ -397,7 +361,7 @@ export default function App() {
         ) : null}
       </View>
 
-      <View style={[styles.tabHolder, { paddingBottom: bottomPad }]}>
+      <View style={[styles.tabHolder, { paddingBottom: bottomPad + 10 }]}>
         <TabBar value={tab} onChange={setTab} />
       </View>
 
@@ -480,14 +444,15 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.paper },
+  root: { flex: 1, backgroundColor: colors.bg },
+  glow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   content: { flex: 1 },
-  tabHolder: { backgroundColor: colors.surface },
-  boot: {
-    flex: 1,
-    backgroundColor: colors.paper,
-    alignItems: 'center',
-    justifyContent: 'center',
+  /** 标签栏浮在柔光底上：玻璃底、白描边、大而淡的影；它不盖住正文 */
+  tabHolder: {
+    paddingHorizontal: 14,
+    paddingTop: 4,
+    backgroundColor: 'transparent',
   },
-  bootText: { fontSize: 20, fontWeight: '700', color: colors.ink, letterSpacing: 3 },
+  boot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  bootText: { fontSize: 20, fontWeight: '700', color: colors.ink, letterSpacing: 4 },
 });

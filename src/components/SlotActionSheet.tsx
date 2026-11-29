@@ -1,5 +1,5 @@
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -47,11 +47,11 @@ export function SlotActionSheet({
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <View style={[styles.actionIcon, styles.courseIcon]}>
-              <Text style={styles.actionGlyph}>＋</Text>
+              <Text style={styles.courseGlyph}>＋</Text>
             </View>
             <View style={styles.actionText}>
               <Text style={styles.actionTitle}>添加课程</Text>
-              <Text style={styles.actionHint}>这门课会按周重复排进课表</Text>
+              <Text style={styles.actionHint}>按周重复排入课表</Text>
             </View>
             <Text style={styles.chevron}>›</Text>
           </Pressable>
@@ -61,11 +61,11 @@ export function SlotActionSheet({
             style={({ pressed }) => [styles.action, pressed && styles.pressed]}
           >
             <View style={[styles.actionIcon, styles.todoIcon]}>
-              <Text style={styles.actionGlyph}>✓</Text>
+              <Text style={styles.todoGlyph}>✓</Text>
             </View>
             <View style={styles.actionText}>
               <Text style={styles.actionTitle}>添加待办</Text>
-              <Text style={styles.actionHint}>只在这一天提醒，不占课时</Text>
+              <Text style={styles.actionHint}>仅当天提醒，不占课时</Text>
             </View>
             <Text style={styles.chevron}>›</Text>
           </Pressable>
@@ -81,12 +81,12 @@ export function SlotActionSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, ...backdropDim },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     paddingBottom: 14,
+    ...sheetSurface,
   },
   dragArea: { paddingBottom: 8 },
   handle: {
@@ -94,12 +94,12 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.borderStrong,
-    marginTop: 8,
+    backgroundColor: colors.lineStrong,
+    marginTop: 10,
   },
-  header: { paddingHorizontal: 18, paddingBottom: 6 },
-  title: { fontSize: 17, fontWeight: '600', color: colors.text },
-  subtitle: { fontSize: 12, color: colors.textTertiary, marginTop: 3 },
+  header: { paddingHorizontal: 20, paddingBottom: 8 },
+  title: { fontSize: t.title, fontWeight: '600', color: colors.ink },
+  subtitle: { fontSize: t.micro, color: colors.inkFaint, marginTop: 4 },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -107,25 +107,28 @@ const styles = StyleSheet.create({
     marginHorizontal: 14,
     marginTop: 8,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: colors.bg,
+    paddingVertical: 13,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
   },
   actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  courseIcon: { backgroundColor: colors.pineSoft },
-  todoIcon: { backgroundColor: colors.accentSoft },
-  actionGlyph: { fontSize: 17, fontWeight: '700', color: colors.pine },
+  courseIcon: { backgroundColor: colors.primarySoft },
+  todoIcon: { backgroundColor: colors.linkSoft },
+  courseGlyph: { fontSize: 18, fontWeight: '700', color: colors.primaryInk },
+  todoGlyph: { fontSize: 16, fontWeight: '700', color: colors.link },
   actionText: { flex: 1 },
-  actionTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
-  actionHint: { fontSize: 11.5, color: colors.textTertiary, marginTop: 2 },
-  chevron: { fontSize: 20, color: colors.textTertiary },
-  cancelBtn: { marginTop: 10, height: 44, alignItems: 'center', justifyContent: 'center' },
-  cancelText: { fontSize: 14, color: colors.textSecondary },
+  actionTitle: { fontSize: t.bodyLg, fontWeight: '600', color: colors.ink },
+  actionHint: { fontSize: t.micro, color: colors.inkSoft, marginTop: 3 },
+  chevron: { fontSize: 20, color: colors.inkFaint },
+  cancelBtn: { marginTop: 12, height: 44, alignItems: 'center', justifyContent: 'center' },
+  cancelText: { fontSize: t.body, color: colors.inkSoft },
   pressed: { opacity: 0.7 },
 });

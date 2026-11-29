@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Course, Semester, WEEKDAY_LABELS } from '../types';
 import { describeWeeks } from '../schedule';
-import { colors } from '../theme';
+import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 type Props = {
@@ -59,7 +59,7 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
   const rows: { label: string; value: string }[] = [
     { label: '时间', value: `${WEEKDAY_LABELS[course.weekday]}　${periodText}　${timeText}` },
     { label: '周次', value: `${weeksText}（共 ${course.weeks.length} 次）` },
-    { label: '老师', value: course.teacher?.trim() || '—' },
+    { label: '教师', value: course.teacher?.trim() || '—' },
     { label: '地点', value: course.location?.trim() || '—' },
   ];
 
@@ -94,7 +94,7 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
             onPress={() => onEdit(course)}
             style={({ pressed }) => [styles.editBtn, pressed && styles.pressed]}
           >
-            <Text style={styles.editText}>编辑这门课</Text>
+            <Text style={styles.editText}>编辑课程</Text>
           </Pressable>
 
           <Pressable
@@ -112,7 +112,7 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
             ]}
           >
             <Text style={[styles.deleteText, armed && styles.deleteTextArmed]}>
-              {armed ? '再点一次确认删除' : '删除这门课'}
+              {armed ? '再次点击确认删除' : '删除课程'}
             </Text>
           </Pressable>
 
@@ -136,15 +136,15 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    ...backdropDim,
   },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 26,
+    ...sheetSurface,
   },
   dragArea: { paddingBottom: 6 },
   handle: {
@@ -152,43 +152,43 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.ruleStrong,
+    backgroundColor: colors.lineStrong,
     marginBottom: 12,
   },
   bar: { height: 4, borderRadius: 2, width: 44, marginBottom: 14 },
-  name: { fontSize: 21, fontWeight: '700', color: colors.text },
+  name: { fontSize: 21, fontWeight: '700', color: colors.ink, letterSpacing: -0.3 },
   rows: { marginTop: 14 },
-  row: { flexDirection: 'row', paddingVertical: 7 },
-  rowLabel: { width: 44, fontSize: 13, color: colors.textTertiary },
-  rowValue: { flex: 1, fontSize: 14, color: colors.text, lineHeight: 20 },
+  row: { flexDirection: 'row', paddingVertical: 8 },
+  rowLabel: { width: 44, fontSize: t.meta, color: colors.inkFaint },
+  rowValue: { flex: 1, fontSize: t.body, color: colors.ink, lineHeight: 21 },
   note: {
     marginTop: 10,
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 19,
+    fontSize: t.body,
+    color: colors.inkSoft,
+    lineHeight: 20,
   },
   editBtn: {
     marginTop: 22,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: colors.pine,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  editText: { fontSize: 15, color: '#FFFFFF', fontWeight: '700' },
+  editText: { fontSize: t.bodyLg, color: colors.onPrimary, fontWeight: '600' },
   deleteBtn: {
     marginTop: 10,
     height: 46,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.ruleStrong,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   deleteBtnArmed: { backgroundColor: colors.danger, borderColor: colors.danger },
-  deleteText: { fontSize: 15, color: colors.danger, fontWeight: '600' },
-  deleteTextArmed: { color: '#FFFFFF' },
-  closeBtn: { marginTop: 10, height: 42, alignItems: 'center', justifyContent: 'center' },
-  closeText: { fontSize: 14, color: colors.textSecondary },
+  deleteText: { fontSize: t.bodyLg, color: colors.danger, fontWeight: '600' },
+  deleteTextArmed: { color: colors.onPrimary },
+  closeBtn: { marginTop: 10, height: 44, alignItems: 'center', justifyContent: 'center' },
+  closeText: { fontSize: t.body, color: colors.inkSoft },
   pressed: { opacity: 0.7 },
 });

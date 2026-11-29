@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Todo } from '../types';
 import { describeDate } from '../todos';
-import { colors } from '../theme';
+import { colors, glassCard, radius, type as t } from '../theme';
 import { safeTop } from '../safeArea';
 
 interface Props {
@@ -61,7 +61,7 @@ function TodoRow({
  * 待办总览。
  *
  * 今日页只露今天和逾期的那几条，做完了、排到下周的都要有地方翻——
- * 这一页按「逾期 / 今天 / 之后 / 已完成」四段把所有待办摊开，新建也从这里进。
+ * 这一页按「逾期 / 今天 / 后续 / 已完成」四段把所有待办摊开，新建也从这里进。
  */
 export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }: Props) {
   const topPad = safeTop();
@@ -74,7 +74,7 @@ export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }
   const allGroups: { title: string; items: Todo[]; tone?: 'danger' }[] = [
     { title: '逾期', items: overdue, tone: 'danger' },
     { title: '今天', items: dueToday },
-    { title: '之后', items: later },
+    { title: '后续', items: later },
     { title: '已完成', items: done },
   ];
   const groups = allGroups.filter((group) => group.items.length > 0);
@@ -82,8 +82,8 @@ export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }
   const summary =
     pending.length === 0
       ? done.length > 0
-        ? '都做完了'
-        : '还没有待办'
+        ? '已完成'
+        : '暂无待办'
       : `${pending.length} 件未完成${overdue.length > 0 ? ` · ${overdue.length} 件逾期` : ''}`;
 
   return (
@@ -104,9 +104,9 @@ export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }
 
         {groups.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>还没有待办</Text>
+            <Text style={styles.emptyTitle}>暂无待办</Text>
             <Text style={styles.emptyHint}>
-              点右上角新建一条；在课表空白格点一下，也能直接给那一天加待办。
+              点右上角新建一条；也可在课表空白格处直接添加当日待办。
             </Text>
           </View>
         ) : (
@@ -138,30 +138,35 @@ export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }
 const styles = StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingBottom: 40 },
+  body: { paddingHorizontal: 16, paddingBottom: 20 },
   topRow: { flexDirection: 'row', alignItems: 'flex-end' },
-  title: { fontSize: 27, fontWeight: '700', color: colors.ink, letterSpacing: -0.7 },
+  title: {
+    fontSize: t.display,
+    fontWeight: '700',
+    color: colors.ink,
+    letterSpacing: -0.7,
+  },
   spacer: { flex: 1 },
   textBtnHit: { paddingVertical: 6, paddingLeft: 12 },
-  textBtn: { fontSize: 13, fontWeight: '600', color: colors.pine },
-  summary: { fontSize: 12, color: colors.inkFaint, marginTop: 2, marginBottom: 8 },
+  textBtn: { fontSize: t.meta, fontWeight: '600', color: colors.link },
+  summary: { fontSize: t.meta, color: colors.inkFaint, marginTop: 3, marginBottom: 8 },
   group: { marginTop: 16 },
   groupHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
     paddingBottom: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.ruleStrong,
+    borderColor: colors.lineStrong,
   },
-  groupTitle: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  groupCount: { fontSize: 11, color: colors.inkFaint, marginLeft: 8 },
+  groupTitle: { fontSize: t.meta, fontWeight: '700', color: colors.ink },
+  groupCount: { fontSize: t.micro, color: colors.inkFaint, marginLeft: 8 },
   danger: { color: colors.danger },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.rule,
+    borderColor: colors.line,
   },
   checkHit: { paddingRight: 12, paddingVertical: 6 },
   checkbox: {
@@ -169,19 +174,24 @@ const styles = StyleSheet.create({
     height: 21,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: colors.ruleStrong,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxOn: { backgroundColor: colors.pine, borderColor: colors.pine },
-  checkboxMark: { fontSize: 12, fontWeight: '700', color: '#FFFFFF', lineHeight: 14 },
+  checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  checkboxMark: { fontSize: 12, fontWeight: '700', color: colors.onPrimary, lineHeight: 14 },
   rowMain: { flex: 1, paddingRight: 8 },
-  rowName: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  rowMeta: { fontSize: 12, color: colors.inkSoft, marginTop: 2 },
+  rowName: { fontSize: t.bodyLg, fontWeight: '600', color: colors.ink },
+  rowMeta: { fontSize: t.meta, color: colors.inkSoft, marginTop: 3 },
   done: { color: colors.inkFaint, textDecorationLine: 'line-through' },
   overdue: { color: colors.danger },
-  empty: { marginTop: 24 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  emptyHint: { marginTop: 6, fontSize: 13, lineHeight: 20, color: colors.inkSoft },
-  pressed: { opacity: 0.6 },
+  empty: {
+    marginTop: 22,
+    padding: 18,
+    borderRadius: radius.card,
+    ...glassCard,
+  },
+  emptyTitle: { fontSize: t.title, fontWeight: '600', color: colors.ink },
+  emptyHint: { marginTop: 6, fontSize: t.body, lineHeight: 21, color: colors.inkSoft },
+  pressed: { opacity: 0.66 },
 });

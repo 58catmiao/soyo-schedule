@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import { Semester } from '../types';
 import { ReminderPrefs } from '../reminderPrefs';
 import type { PermissionSnapshot } from '../permissions';
-import { colors, radius } from '../theme';
+import { colors, glassCard, radius, type as t } from '../theme';
 import { safeTop } from '../safeArea';
 import { ReminderBar } from '../components/ReminderBar';
 import {
@@ -40,11 +40,12 @@ interface Props {
   onOpenUpdate: () => void;
 }
 
+/** 一个设置分组：一张毛玻璃卡，里面用缩进细线分行 */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
+      <View style={styles.sectionBody}>{children}</View>
     </View>
   );
 }
@@ -54,16 +55,18 @@ function ActionRow({
   value,
   onPress,
   danger,
+  last,
 }: {
   label: string;
   value?: string;
   onPress: () => void;
   danger?: boolean;
+  last?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.actionRow, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.actionRow, !last && styles.rowRule, pressed && styles.pressed]}
     >
       <Text style={[styles.actionLabel, danger && styles.dangerText]}>{label}</Text>
       {value ? <Text style={styles.actionValue}>{value}</Text> : null}
@@ -103,7 +106,7 @@ export function SettingsScreen({
 
   const alarmOk = permissions.exactAlarm === 'granted' || permissions.exactAlarm === 'unsupported';
   const notifyOk = permissions.notifications === 'granted' || permissions.notifications === 'unsupported';
-  const permissionLabel = notifyOk && alarmOk ? '都开了' : '有未开启项';
+  const permissionLabel = notifyOk && alarmOk ? '均已开启' : '有未开启项';
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +128,7 @@ export function SettingsScreen({
 
   const handleExportLog = async () => {
     const ok = await shareImportLog(importLog);
-    setLogNote(ok ? '' : '没能打开分享，换个方式再试一次。');
+    setLogNote(ok ? '' : '无法打开分享，请稍后重试。');
   };
 
   return (
@@ -140,8 +143,8 @@ export function SettingsScreen({
         <ActionRow label="提醒送达" value={permissionLabel} onPress={onOpenPermissionGuide} />
         <Text style={notifyOk && alarmOk ? styles.note : styles.noteDanger}>
           {notifyOk && alarmOk
-            ? '通知和精确闹钟都在。想让息屏后也准时，再进去把省电设成「不限制」。'
-            : '提醒不响、不震动或不准时，多半是这里没开：通知管响不响，精确闹钟和省电管准不准时。'}
+            ? '通知与精确闹钟均已开启。如需息屏后仍准时，请将省电策略设为「不限制」。'
+            : '提醒无声、不震动或不准时，通常与下列权限有关：通知决定是否提醒，精确闹钟与省电策略决定是否准时。'}
         </Text>
       </Section>
 
@@ -160,14 +163,14 @@ export function SettingsScreen({
           onPress={onTestReminder}
           style={({ pressed }) => [styles.testBtn, pressed && styles.pressed]}
         >
-          <Text style={styles.testBtnText}>发一条测试提醒</Text>
+          <Text style={styles.testBtnText}>发送测试提醒</Text>
         </Pressable>
         <Text style={styles.note}>
           {testState === 'sent'
-            ? '已发出：把 App 切到后台，5 秒内应该会弹出一条通知。'
+            ? '已发出。请将 App 置于后台，5 秒内应收到通知。'
             : testState === 'failed'
-              ? '发不出去：多半是系统通知权限没开，或者当前是网页预览。'
-              : '点一下会在 5 秒后发一条，用来确认权限和声音都正常。'}
+              ? '发送失败：请检查系统通知权限，或确认当前非网页预览。'
+              : '点击后 5 秒发送一条测试通知，用于确认权限与声音。'}
         </Text>
         {nextReminderLabel ? (
           <View style={styles.kvRow}>
@@ -175,7 +178,7 @@ export function SettingsScreen({
             <Text style={styles.kvValue}>{nextReminderLabel}</Text>
           </View>
         ) : prefs.enabled ? (
-          <Text style={styles.noteDanger}>现在没有排上任何提醒，检查一下课表和上面的权限。</Text>
+          <Text style={styles.noteDanger}>当前没有待发提醒，请检查课表与上述权限。</Text>
         ) : null}
       </Section>
 
@@ -221,12 +224,16 @@ export function SettingsScreen({
           </View>
         </View>
         <Text style={styles.note}>
-          改起始日会让所有课的日期跟着平移；导入课表时会按教务系统的学期覆盖这里。
+          修改起始日会整体平移所有课程日期；导入课表时将按教务系统学期覆盖此处设置。
         </Text>
       </Section>
 
       <Section title="课表">
-        <ActionRow label="导入课表" value={courseCount ? `现有 ${courseCount} 门` : '还没有课'} onPress={onOpenImport} />
+        <ActionRow
+          label="导入课表"
+          value={courseCount ? `现有 ${courseCount} 门` : '暂无课程'}
+          onPress={onOpenImport}
+        />
         <ActionRow label="放到手机桌面" value="桌面小组件" onPress={onPinWidget} />
         <Pressable
           onPress={() => {
@@ -244,7 +251,7 @@ export function SettingsScreen({
           ]}
         >
           <Text style={[styles.actionLabel, styles.dangerText]}>
-            {clearArmed ? '再点一次就清空全部课程' : '清空全部课程'}
+            {clearArmed ? '再次点击将清空全部课程' : '清空全部课程'}
           </Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
@@ -258,7 +265,7 @@ export function SettingsScreen({
 
         {updateInfo ? (
           <View style={styles.updateBox}>
-            <Text style={styles.updateTitle}>有新版本 {updateInfo.version}</Text>
+            <Text style={styles.updateTitle}>新版本 {updateInfo.version}</Text>
             {updateInfo.notes ? <Text style={styles.updateNotes}>{updateInfo.notes}</Text> : null}
             <Pressable
               onPress={onOpenUpdate}
@@ -267,7 +274,7 @@ export function SettingsScreen({
               <Text style={styles.updateBtnText}>下载更新</Text>
             </Pressable>
             <Text style={styles.updateHint}>
-              下载完点通知就能装，签名没变，课表会原样留着。
+              下载完成后点击通知即可安装，签名未变，课表数据保留。
             </Text>
           </View>
         ) : (
@@ -277,10 +284,10 @@ export function SettingsScreen({
               updateStatus === 'checking'
                 ? '正在检查…'
                 : updateStatus === 'error'
-                  ? '连不上，点一下重试'
+                  ? '连接失败，点击重试'
                   : updateStatus === 'latest'
                     ? '已是最新'
-                    : '点一下检查'
+                    : '点击检查'
             }
             onPress={onCheckUpdate}
           />
@@ -290,85 +297,106 @@ export function SettingsScreen({
           label="导入诊断"
           value={importLog ? formatLogTime(importLog.at) : '暂无'}
           onPress={() => void handleExportLog()}
+          last
         />
         <Text style={styles.note}>
-          导入出问题时点上面这一行，把最近一次抓到的页面结构发出来，比「课表不对」这句话好查得多。
+          导入异常时点此行，导出最近一次抓取的页面结构，便于定位问题。
         </Text>
         {logNote ? <Text style={styles.noteDanger}>{logNote}</Text> : null}
         <Text style={styles.note}>
-          课表只存在这台手机里，不上传。导入用的是学校教务系统自己的网页，soyo 不碰你的账号密码。
+          课表仅保存在本机，不做上传。导入通过学校教务系统的网页进行，soyo 不接触账号密码。
         </Text>
       </Section>
 
-      <Text style={styles.signature}>
-        每天该去哪，一眼就知道。
-      </Text>
+      <Text style={styles.signature}>每天去哪，一眼即知。</Text>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingBottom: 96 },
-  title: { fontSize: 27, fontWeight: '700', color: colors.ink, letterSpacing: -0.7 },
-  section: {
-    marginTop: 18,
-    paddingTop: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.ruleStrong,
+  body: { paddingHorizontal: 16, paddingBottom: 20 },
+  title: {
+    fontSize: t.display,
+    fontWeight: '700',
+    color: colors.ink,
+    letterSpacing: -0.7,
+    marginBottom: 4,
   },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.ink, marginBottom: 6 },
+  section: {
+    marginTop: 14,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
+    borderRadius: radius.card,
+    ...glassCard,
+  },
+  sectionTitle: {
+    fontSize: t.micro,
+    fontWeight: '700',
+    color: colors.inkSoft,
+    letterSpacing: 1,
+    marginBottom: 2,
+  },
+  sectionBody: {},
   kvRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 9,
   },
-  kvLabel: { fontSize: 13, color: colors.inkSoft },  kvRight: { flexDirection: 'row', alignItems: 'center' },
-  kvValue: { fontSize: 13, color: colors.ink, fontWeight: '600', marginHorizontal: 8 },
+  kvLabel: { fontSize: t.meta, color: colors.inkSoft },
+  kvRight: { flexDirection: 'row', alignItems: 'center' },
+  kvValue: {
+    fontSize: t.meta,
+    color: colors.ink,
+    fontWeight: '600',
+    marginHorizontal: 8,
+    fontVariant: ['tabular-nums'],
+  },
   stepBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.ruleStrong,
+    borderColor: colors.lineStrong,
   },
-  stepBtnText: { fontSize: 11, color: colors.pine, fontWeight: '600' },
+  stepBtnText: { fontSize: t.micro, color: colors.primaryInk, fontWeight: '600' },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.rule,
+    minHeight: 44,
+    paddingVertical: 10,
   },
-  actionLabel: { flex: 1, fontSize: 14, color: colors.ink },
-  actionValue: { fontSize: 12, color: colors.inkFaint, marginRight: 6 },
+  rowRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+  actionLabel: { flex: 1, fontSize: t.body, color: colors.ink },
+  actionValue: { fontSize: t.meta, color: colors.inkFaint, marginRight: 6 },
   chevron: { fontSize: 16, color: colors.inkFaint },
   dangerText: { color: colors.danger },
-  armedRow: { backgroundColor: colors.dangerSoft, marginHorizontal: -8, paddingHorizontal: 8 },
+  armedRow: { backgroundColor: colors.dangerSoft, marginHorizontal: -10, paddingHorizontal: 10, borderRadius: 10 },
   testBtn: {
-    marginTop: 12,
+    marginTop: 14,
     alignSelf: 'flex-start',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
     borderRadius: radius.pill,
-    backgroundColor: colors.pine,
+    backgroundColor: colors.primary,
   },
-  testBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
-  note: { marginTop: 8, fontSize: 11.5, lineHeight: 17, color: colors.inkFaint },
-  noteDanger: { marginTop: 6, fontSize: 11.5, lineHeight: 17, color: colors.danger },
+  testBtnText: { fontSize: t.meta, fontWeight: '700', color: colors.onPrimary },
+  note: { marginTop: 8, fontSize: t.micro, lineHeight: 18, color: colors.inkFaint },
+  noteDanger: { marginTop: 6, fontSize: t.micro, lineHeight: 18, color: colors.danger },
   updateBox: {
     marginTop: 10,
     padding: 14,
-    borderRadius: radius.card,
-    backgroundColor: colors.pineSoft,
+    borderRadius: 14,
+    backgroundColor: colors.primarySoft,
   },
-  updateTitle: { fontSize: 14, fontWeight: '700', color: colors.pine },
+  updateTitle: { fontSize: t.body, fontWeight: '700', color: colors.primaryInk },
   updateNotes: {
     marginTop: 6,
-    fontSize: 11.5,
-    lineHeight: 17,
+    fontSize: t.micro,
+    lineHeight: 18,
     color: colors.inkSoft,
   },
   updateBtn: {
@@ -377,16 +405,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderRadius: radius.pill,
-    backgroundColor: colors.pine,
+    backgroundColor: colors.primary,
   },
-  updateBtnText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
-  updateHint: { marginTop: 10, fontSize: 11, lineHeight: 16, color: colors.inkFaint },
+  updateBtnText: { fontSize: t.meta, fontWeight: '700', color: colors.onPrimary },
+  updateHint: { marginTop: 10, fontSize: t.micro, lineHeight: 17, color: colors.inkFaint },
   signature: {
-    marginTop: 34,
+    marginTop: 30,
+    marginBottom: 8,
     textAlign: 'center',
-    fontSize: 11,
+    fontSize: t.micro,
     color: colors.inkFaint,
     letterSpacing: 1,
   },
-  pressed: { opacity: 0.6 },
+  pressed: { opacity: 0.66 },
 });

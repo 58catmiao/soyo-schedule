@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Todo } from '../types';
 import { describeDateFull, makeTodoId, shiftISODate } from '../todos';
-import { colors } from '../theme';
+import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -92,17 +92,17 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
             contentContainerStyle={styles.sheetBody}
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.fieldLabel}>做什么</Text>
+            <Text style={styles.fieldLabel}>内容</Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
-              placeholder="例如 交实验报告"
+              placeholder="例如 提交实验报告"
               placeholderTextColor={colors.textTertiary}
               style={styles.input}
               autoFocus
             />
 
-            <Text style={styles.fieldLabel}>哪天</Text>
+            <Text style={styles.fieldLabel}>日期</Text>
             <View style={styles.dateRow}>
               <Pressable
                 onPress={() => setTodoDate((d) => shiftISODate(d, -1))}
@@ -167,7 +167,7 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
                 onPress={() => onDelete(initial.id)}
                 style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
               >
-                <Text style={styles.deleteText}>删除这条待办</Text>
+                <Text style={styles.deleteText}>删除待办</Text>
               </Pressable>
             ) : null}
           </ScrollView>
@@ -179,13 +179,13 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, ...backdropDim },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     maxHeight: '88%',
     paddingBottom: 12,
+    ...sheetSurface,
   },
   dragArea: { paddingBottom: 8 },
   handle: {
@@ -193,87 +193,96 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.borderStrong,
-    marginTop: 8,
+    backgroundColor: colors.lineStrong,
+    marginTop: 10,
   },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 6,
   },
-  sheetTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
-  cancel: { fontSize: 14, color: colors.textSecondary },
-  sheetBody: { paddingHorizontal: 18, paddingBottom: 28 },
+  sheetTitle: { fontSize: t.title, fontWeight: '600', color: colors.ink },
+  cancel: { fontSize: t.body, color: colors.inkSoft },
+  sheetBody: { paddingHorizontal: 20, paddingBottom: 28 },
   fieldLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 14,
+    fontSize: t.micro,
+    fontWeight: '600',
+    color: colors.inkSoft,
+    marginTop: 16,
     marginBottom: 6,
   },
   input: {
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
     paddingHorizontal: 12,
-    fontSize: 15,
-    color: colors.text,
+    fontSize: t.bodyLg,
+    color: colors.ink,
   },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dateValue: {
     flex: 1,
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateText: { fontSize: 15, color: colors.text, fontWeight: '500' },
+  dateText: { fontSize: t.bodyLg, color: colors.ink, fontWeight: '600' },
   stepBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBtnText: { fontSize: 20, color: colors.text, lineHeight: 22 },
-  chipRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  stepBtnText: { fontSize: 20, color: colors.ink, lineHeight: 22 },
+  chipRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   chip: {
-    height: 32,
+    height: 34,
     paddingHorizontal: 14,
-    borderRadius: 9,
-    backgroundColor: colors.bg,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontSize: 13, color: colors.textSecondary },
-  doneRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
+  chipText: { fontSize: t.meta, color: colors.inkSoft },
+  doneRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, minHeight: 44 },
   checkbox: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: colors.borderStrong,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkboxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  checkboxMark: { fontSize: 13, color: '#FFFFFF', fontWeight: '700', lineHeight: 15 },
-  doneText: { fontSize: 14, color: colors.text },
+  checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  checkboxMark: { fontSize: 13, color: colors.onPrimary, fontWeight: '700', lineHeight: 15 },
+  doneText: { fontSize: t.body, color: colors.ink },
   saveBtn: {
     marginTop: 20,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: colors.accent,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveBtnDisabled: { backgroundColor: colors.borderStrong },
-  saveBtnText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
-  deleteBtn: { marginTop: 10, height: 42, alignItems: 'center', justifyContent: 'center' },
-  deleteText: { fontSize: 14, color: colors.danger },
+  saveBtnDisabled: { backgroundColor: colors.lineStrong },
+  saveBtnText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
+  deleteBtn: { marginTop: 10, height: 44, alignItems: 'center', justifyContent: 'center' },
+  deleteText: { fontSize: t.body, color: colors.danger },
   pressed: { opacity: 0.7 },
 });

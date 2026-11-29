@@ -11,10 +11,10 @@ import { FlexWidget, TextWidget } from 'react-native-android-widget';
 import { AppData, WEEKDAY_LABELS } from '../types';
 import { PreviewGroup, PreviewItem, selectToday } from './select';
 
-const INK = '#14181A';
-const SOFT = '#5E6A64';
-const FAINT = '#98A29B';
-const PINE = '#17493C';
+const INK = '#10151C';
+const SOFT = '#4F5B69';
+const FAINT = '#5E6B7A';
+const PRIMARY = '#CC4520';
 
 function ItemRow({ item }: { item: PreviewItem }) {
   const time =
@@ -67,7 +67,7 @@ function Group({ group }: { group: PreviewGroup }) {
       ))}
       {group.hiddenCount > 0 ? (
         <TextWidget
-          text={`其他 ${group.hiddenCount} 节课程`}
+          text={`另有 ${group.hiddenCount} 节`}
           style={{ fontSize: 10, color: FAINT, marginTop: 6 }}
           maxLines={1}
         />
@@ -87,12 +87,12 @@ export function renderTodayWidget(data: AppData, now: Date, heightDp: number) {
   const group = groups[0];
 
   const leftSummary = !hasCourses
-    ? '还没导入课表'
+    ? '尚未导入课表'
     : !inRange
-      ? '现在不是上课周'
+      ? '当前非教学周'
       : todayCount > 0
-        ? `今天 ${todayCount} 节课`
-        : '今天没有课程';
+        ? `今日 ${todayCount} 节课`
+        : '今日无课';
 
   return (
     <FlexWidget
@@ -103,8 +103,8 @@ export function renderTodayWidget(data: AppData, now: Date, heightDp: number) {
       style={{
         height: 'match_parent',
         width: 'match_parent',
-        backgroundColor: '#FFFFFF',
-        borderRadius: 20,
+        backgroundColor: '#F7F9FC',
+        borderRadius: 22,
         padding: 14,
         flexDirection: 'row',
       }}
@@ -127,7 +127,7 @@ export function renderTodayWidget(data: AppData, now: Date, heightDp: number) {
           <FlexWidget style={{ flexDirection: 'column', marginLeft: 6, paddingBottom: 3 }}>
             <TextWidget
               text={inRange ? `${week}周` : '假期'}
-              style={{ fontSize: 10, color: PINE, fontWeight: '700' }}
+              style={{ fontSize: 10, color: PRIMARY, fontWeight: '700' }}
               maxLines={1}
             />
             <TextWidget
@@ -151,7 +151,7 @@ export function renderTodayWidget(data: AppData, now: Date, heightDp: number) {
       ) : (
         <FlexWidget style={{ flex: 1, flexDirection: 'column', justifyContent: 'center' }}>
           <TextWidget
-            text={hasCourses ? '接下来一周没课' : '打开 soyo 导入一下'}
+            text={hasCourses ? '一周内无课' : '打开 soyo 导入课表'}
             style={{ fontSize: 12, color: SOFT }}
             maxLines={2}
           />

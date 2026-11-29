@@ -1,5 +1,5 @@
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radius } from '../theme';
+import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 
 interface Props {
   visible: boolean;
@@ -16,14 +16,14 @@ export function PinHintModal({ visible, accepted, onClose }: Props) {
           <Text style={styles.title}>把课表放到桌面</Text>
           <Text style={styles.body}>
             {accepted
-              ? '已经请系统添加了。桌面上如果弹出了确认框，点「添加」就好；要是没动静（不少国产桌面会直接忽略这个请求），手动加一次：'
-              : '这个手机的桌面不支持 App 直接弹「添加」框，手动加一次就好：'}
+              ? '已向系统发出添加请求。若桌面弹出确认框，点「添加」即可；若无响应，请按下列步骤手动添加：'
+              : '当前桌面不支持应用直接弹出添加框，请按下列步骤手动添加：'}
           </Text>
-          <Text style={styles.step}>1. 回到桌面，长按空白处</Text>
-          <Text style={styles.step}>2. 选「添加小部件 / 桌面小组件」</Text>
-          <Text style={styles.step}>3. 找到「soyo」，选「soyo 今日课表」拖到桌面</Text>
+          <Text style={styles.step}>1. 返回桌面，长按空白处</Text>
+          <Text style={styles.step}>2. 选择「添加小部件 / 桌面小组件」</Text>
+          <Text style={styles.step}>3. 找到「soyo」，选择「soyo 今日课表」并拖到桌面</Text>
           <Text style={styles.note}>
-            放好之后不用管它：只要课表有变化、或者你打开一次 soyo，组件就会自己刷新。
+            添加后无需手动维护：课表变化或打开 soyo 时，组件会自动刷新。
           </Text>
           <Pressable
             onPress={onClose}
@@ -41,7 +41,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(17,20,28,0.45)',
+    ...backdropDim,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -49,21 +49,21 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: colors.surface,
-    borderRadius: radius.sheet,
-    padding: 20,
+    borderRadius: radius.card,
+    padding: 22,
+    ...sheetSurface,
   },
-  title: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  body: { marginTop: 8, fontSize: 13, lineHeight: 20, color: colors.inkSoft },
-  step: { marginTop: 8, fontSize: 13, lineHeight: 20, color: colors.ink },
-  note: { marginTop: 12, fontSize: 12, lineHeight: 18, color: colors.inkFaint },
+  title: { fontSize: t.title, fontWeight: '700', color: colors.ink },
+  body: { marginTop: 9, fontSize: t.body, lineHeight: 21, color: colors.inkSoft },
+  step: { marginTop: 9, fontSize: t.body, lineHeight: 21, color: colors.ink },
+  note: { marginTop: 13, fontSize: t.micro, lineHeight: 18, color: colors.inkFaint },
   button: {
-    marginTop: 16,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: colors.pine,
+    marginTop: 18,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  buttonText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
 });

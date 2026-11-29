@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Course, Parity, PARITY_LABELS, Semester, WEEKDAY_LABELS, Weekday, WEEKDAYS } from '../types';
 import { describeWeeks, expandWeeks } from '../schedule';
-import { colors, coursePalette } from '../theme';
+import { backdropDim, colors, coursePalette, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -185,7 +185,7 @@ export function AddCourseSheet({
             contentContainerStyle={styles.sheetBody}
             showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.fieldLabel}>课程名</Text>
+            <Text style={styles.fieldLabel}>课程名称</Text>
             <TextInput
               value={name}
               onChangeText={setName}
@@ -197,7 +197,7 @@ export function AddCourseSheet({
 
             <View style={styles.twoCols}>
               <View style={styles.col}>
-                <Text style={styles.fieldLabel}>老师</Text>
+                <Text style={styles.fieldLabel}>教师</Text>
                 <TextInput
                   value={teacher}
                   onChangeText={setTeacher}
@@ -280,7 +280,7 @@ export function AddCourseSheet({
 
             {conflicts.length > 0 ? (
               <View style={styles.conflictBox}>
-                <Text style={styles.conflictTitle}>这个时段已经有课了</Text>
+                <Text style={styles.conflictTitle}>该时段已有课程</Text>
                 {conflicts.map((course) => {
                   const w = describeWeeks(course.weeks);
                   const span =
@@ -293,7 +293,7 @@ export function AddCourseSheet({
                     </Text>
                   );
                 })}
-                <Text style={styles.conflictHint}>还能保存，两门课会叠在同一格</Text>
+                <Text style={styles.conflictHint}>仍可保存，两门课程将重叠显示。</Text>
               </View>
             ) : null}
 
@@ -317,13 +317,13 @@ export function AddCourseSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, ...backdropDim },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     maxHeight: '88%',
     paddingBottom: 12,
+    ...sheetSurface,
   },
   /** 把手下方的整条区域都能拖，比只拖那根 4dp 的细线好按得多 */
   dragArea: { paddingBottom: 8 },
@@ -332,103 +332,115 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.borderStrong,
-    marginTop: 8,
+    backgroundColor: colors.lineStrong,
+    marginTop: 10,
   },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 8,
+    paddingBottom: 6,
   },
-  sheetTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
-  cancel: { fontSize: 14, color: colors.textSecondary },
-  sheetBody: { paddingHorizontal: 18, paddingBottom: 28 },
+  sheetTitle: { fontSize: t.title, fontWeight: '600', color: colors.ink },
+  cancel: { fontSize: t.body, color: colors.inkSoft },
+  sheetBody: { paddingHorizontal: 20, paddingBottom: 28 },
   fieldLabel: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 14,
+    fontSize: t.micro,
+    fontWeight: '600',
+    color: colors.inkSoft,
+    marginTop: 16,
     marginBottom: 6,
   },
   input: {
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: colors.bg,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
     paddingHorizontal: 12,
-    fontSize: 15,
-    color: colors.text,
+    fontSize: t.bodyLg,
+    color: colors.ink,
   },
   twoCols: { flexDirection: 'row', gap: 10 },
   col: { flex: 1 },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   chip: {
-    minWidth: 36,
-    height: 34,
-    paddingHorizontal: 10,
-    borderRadius: 9,
-    backgroundColor: colors.bg,
+    minWidth: 38,
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipActive: { backgroundColor: colors.accent },
-  chipText: { fontSize: 13, color: colors.textSecondary },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '600' },
+  chipActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  chipText: { fontSize: t.meta, color: colors.inkSoft },
+  chipTextActive: { color: colors.primaryInk, fontWeight: '700' },
   stepperRow: { flexDirection: 'row', gap: 12, marginBottom: 8 },
   stepper: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: colors.bg,
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    height: 42,
-  },
-  stepperLabel: { fontSize: 12, color: colors.textTertiary },
-  stepBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
     backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    height: 44,
+  },
+  stepperLabel: { fontSize: t.micro, color: colors.inkFaint },
+  stepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: colors.glass,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: colors.lineStrong,
   },
-  stepBtnText: { fontSize: 16, color: colors.text, lineHeight: 18 },
-  stepValue: { fontSize: 14, color: colors.text, fontWeight: '500' },
-  stepSuffix: { fontSize: 11, color: colors.textTertiary, fontWeight: '400' },
+  stepBtnText: { fontSize: 16, color: colors.ink, lineHeight: 18 },
+  stepValue: {
+    fontSize: t.body,
+    color: colors.ink,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  stepSuffix: { fontSize: t.micro, color: colors.inkFaint, fontWeight: '400' },
   swatchRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
   swatch: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: 'transparent',
   },
-  swatchActive: { borderColor: colors.text },
-  hint: { fontSize: 12, color: colors.textTertiary, marginTop: 14 },
+  swatchActive: { borderColor: colors.ink },
+  hint: { fontSize: t.micro, color: colors.inkFaint, marginTop: 14 },
   conflictBox: {
     marginTop: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 13,
+    borderRadius: 12,
     backgroundColor: colors.dangerSoft,
   },
-  conflictTitle: { fontSize: 13, fontWeight: '600', color: colors.danger },
-  conflictLine: { fontSize: 12, color: colors.ink, marginTop: 5 },
-  conflictHint: { fontSize: 11, color: colors.danger, marginTop: 7, opacity: 0.8 },
+  conflictTitle: { fontSize: t.meta, fontWeight: '700', color: colors.danger },
+  conflictLine: { fontSize: t.micro, color: colors.ink, marginTop: 5 },
+  conflictHint: { fontSize: t.micro, color: colors.danger, marginTop: 7 },
   saveBtn: {
-    marginTop: 18,
-    height: 46,
-    borderRadius: 12,
-    backgroundColor: colors.accent,
+    marginTop: 20,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveBtnDisabled: { backgroundColor: colors.borderStrong },
-  saveBtnText: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  saveBtnDisabled: { backgroundColor: colors.lineStrong },
+  saveBtnText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
   pressed: { opacity: 0.7 },
 });

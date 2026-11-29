@@ -1,6 +1,6 @@
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { PermissionSnapshot } from '../permissions';
-import { colors } from '../theme';
+import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -56,11 +56,11 @@ export function PermissionSheet({
             <View style={styles.handle} />
           </View>
           <View style={styles.header}>
-            <Text style={styles.title}>{allReady ? '权限都齐了' : '把权限补齐'}</Text>
+            <Text style={styles.title}>{allReady ? '权限已齐全' : '补齐权限'}</Text>
             <Text style={styles.subtitle}>
               {allReady
-                ? '还想更稳，就把电池优化设成「不限制」。'
-                : '不补的话，课前提醒可能不响、不准时，桌面小组件也可能加不上。'}
+                ? '如需更稳，可将电池优化设为「不限制」。'
+                : '未补齐时，课前提醒可能不响或不准时，桌面小组件也可能无法添加。'}
             </Text>
           </View>
 
@@ -70,7 +70,7 @@ export function PermissionSheet({
                 <Text style={styles.itemTitle}>通知权限</Text>
                 <Text style={[styles.status, styles[notify.tone]]}>{notify.text}</Text>
               </View>
-              <Text style={styles.itemHint}>没有它，测试提醒和课前提醒都不会出现，也不会有震动。</Text>
+              <Text style={styles.itemHint}>未开启时，测试提醒与课前提醒均不会出现，也不震动。</Text>
               {notify.tone === 'warn' ? (
                 <View style={styles.btnRow}>
                   <Pressable
@@ -83,7 +83,7 @@ export function PermissionSheet({
                     onPress={onOpenAppSettings}
                     style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressed]}
                   >
-                    <Text style={styles.ghostText}>去系统设置</Text>
+                    <Text style={styles.ghostText}>系统设置</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -95,7 +95,7 @@ export function PermissionSheet({
                 <Text style={[styles.status, styles[alarm.tone]]}>{alarm.text}</Text>
               </View>
               <Text style={styles.itemHint}>
-                Android 12 起，不准的闹钟会被系统攒着一起发。上课前 30 分钟那条最容易因此迟到或漏掉。
+                Android 12 起，非精确闹钟由系统合并发送，课前提醒可能延迟或遗漏。
               </Text>
               {alarm.tone === 'warn' ? (
                 <View style={styles.btnRow}>
@@ -103,7 +103,7 @@ export function PermissionSheet({
                     onPress={onRequestExactAlarm}
                     style={({ pressed }) => [styles.primaryBtn, pressed && styles.pressed]}
                   >
-                    <Text style={styles.primaryText}>去允许</Text>
+                    <Text style={styles.primaryText}>前往允许</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -115,14 +115,14 @@ export function PermissionSheet({
                 <Text style={[styles.status, styles.muted]}>建议关闭</Text>
               </View>
               <Text style={styles.itemHint}>
-                小米 / 华为把后台省电打开后，会在息屏时把提醒往后推。把 soyo 设成「不限制」最稳。
+                小米、华为等机型在省电策略下会推迟息屏后的提醒，建议将 soyo 设为「不限制」。
               </Text>
               <View style={styles.btnRow}>
                 <Pressable
                   onPress={onOpenBattery}
                   style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressed]}
                 >
-                  <Text style={styles.ghostText}>去设置</Text>
+                  <Text style={styles.ghostText}>前往设置</Text>
                 </Pressable>
               </View>
             </View>
@@ -133,14 +133,14 @@ export function PermissionSheet({
                 <Text style={[styles.status, styles.muted]}>按机型</Text>
               </View>
               <Text style={styles.itemHint}>
-                小米要单独允许「自启动」，否则重启手机后提醒可能不再排。
+                部分机型需单独允许「自启动」，否则重启后提醒可能不再排期。
               </Text>
               <View style={styles.btnRow}>
                 <Pressable
                   onPress={onOpenAutoStart}
                   style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressed]}
                 >
-                  <Text style={styles.ghostText}>去设置</Text>
+                  <Text style={styles.ghostText}>前往设置</Text>
                 </Pressable>
               </View>
             </View>
@@ -149,7 +149,7 @@ export function PermissionSheet({
               onPress={onClose}
               style={({ pressed }) => [styles.doneBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.doneText}>{allReady ? '完成' : '我知道了'}</Text>
+              <Text style={styles.doneText}>{allReady ? '完成' : '知道了'}</Text>
             </Pressable>
           </ScrollView>
         </Animated.View>
@@ -160,13 +160,13 @@ export function PermissionSheet({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, ...backdropDim },
   sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
     maxHeight: '86%',
     paddingBottom: 10,
+    ...sheetSurface,
   },
   dragArea: { paddingBottom: 8 },
   handle: {
@@ -174,58 +174,60 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: colors.borderStrong,
-    marginTop: 8,
+    backgroundColor: colors.lineStrong,
+    marginTop: 10,
   },
-  header: { paddingHorizontal: 18, paddingBottom: 4 },
-  title: { fontSize: 18, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 12.5, color: colors.textSecondary, marginTop: 6, lineHeight: 18 },
-  body: { paddingHorizontal: 18, paddingBottom: 26, paddingTop: 8 },
+  header: { paddingHorizontal: 20, paddingBottom: 4 },
+  title: { fontSize: t.title, fontWeight: '700', color: colors.ink },
+  subtitle: { fontSize: t.meta, color: colors.inkSoft, marginTop: 7, lineHeight: 19 },
+  body: { paddingHorizontal: 16, paddingBottom: 26, paddingTop: 8 },
   item: {
     marginTop: 10,
-    paddingVertical: 12,
+    paddingVertical: 13,
     paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.bg,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
   },
   itemHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  itemTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
-  status: { fontSize: 12, fontWeight: '600' },
-  ok: { color: colors.pine },
+  itemTitle: { fontSize: t.bodyLg, fontWeight: '600', color: colors.ink },
+  status: { fontSize: t.micro, fontWeight: '700' },
+  ok: { color: colors.primaryInk },
   warn: { color: colors.danger },
-  muted: { color: colors.textTertiary },
-  itemHint: { fontSize: 12, color: colors.textSecondary, marginTop: 6, lineHeight: 17 },
-  btnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  muted: { color: colors.inkFaint },
+  itemHint: { fontSize: t.meta, color: colors.inkSoft, marginTop: 7, lineHeight: 19 },
+  btnRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   primaryBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.accent,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryText: { fontSize: 13.5, fontWeight: '600', color: '#FFFFFF' },
+  primaryText: { fontSize: t.meta, fontWeight: '600', color: colors.onPrimary },
   ghostBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: colors.surface,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: colors.glass,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ghostText: { fontSize: 13.5, color: colors.text },
+  ghostText: { fontSize: t.meta, color: colors.ink, fontWeight: '600' },
   doneBtn: {
     marginTop: 18,
-    height: 46,
-    borderRadius: 12,
+    height: 48,
+    borderRadius: 14,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderStrong,
+    borderColor: colors.lineStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  doneText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  doneText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.ink },
   pressed: { opacity: 0.7 },
 });

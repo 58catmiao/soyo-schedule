@@ -14,6 +14,15 @@ if (Platform.OS === 'android') {
   registerWidgetTaskHandler(widgetTaskHandler);
 }
 
+// 网页预览里，浏览器给输入框的默认聚焦框是一圈黑边，压在这套浅色玻璃上很扎眼。
+// 这里把它换成品牌色的一圈细线，原生端没有这件事，不用管。
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const style = document.createElement('style');
+  style.textContent =
+    'input:focus-visible,textarea:focus-visible{outline:2px solid #B33A18;outline-offset:1px}';
+  document.head.appendChild(style);
+}
+
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
 // the environment is set up appropriately

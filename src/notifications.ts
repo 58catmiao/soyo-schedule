@@ -69,7 +69,7 @@ async function ensureChannel() {
 
   await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
     name: '上课提醒',
-    description: '每节课前响铃 + 震动提醒你该去教室了',
+    description: '课前提醒：到点响铃并震动。',
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
     enableVibrate: true,
@@ -173,7 +173,7 @@ export async function sendTestReminder(delaySeconds = 5): Promise<boolean> {
   if (state !== 'granted') return false;
 
   await Notifications.scheduleNotificationAsync({
-    content: reminderContent('soyo 测试提醒', '能看到这条，说明课前提醒能正常响。', { test: true }),
+    content: reminderContent('soyo 测试提醒', '提醒通道正常，可按时收到课前提醒。', { test: true }),
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: new Date(Date.now() + Math.max(1, delaySeconds) * 1000),
