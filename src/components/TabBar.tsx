@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...glassFloat,
     // 轨道比滑块略暗一点，白色滑块才浮得起来
-    backgroundColor: 'rgba(238,243,249,0.82)',
+    backgroundColor: colors.track,
   },
   thumb: {
     position: 'absolute',
