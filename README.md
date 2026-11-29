@@ -47,10 +47,10 @@ npx eslint .     # 代码检查
 1. 版本号改三处：`app.json` 的 `expo.version` / `versionCode`、`package.json` 的 `version`、`android/app/build.gradle` 的 `versionCode` / `versionName`。
 2. 出包：`cd android && ./gradlew assembleRelease`，把产物放到 `dist/soyo-<版本>.apk`。
 3. GitHub（主源）：`gh release create v<版本> dist/soyo-<版本>.apk --notes-file out/release-notes-<版本>.txt`。
-4. Gitee（国内下载源）：先在 Gitee 建一个同名仓库，然后
+4. Gitee（国内下载源，仓库 `catmiao58/soyo-schedule`）：
 
    ```bash
-   $env:GITEE_TOKEN = '你的私人令牌'   # 勾 projects 权限
+   $env:GITEE_TOKEN = '你的私人令牌'   # 勾 projects 权限；也可写进项目根的 .env.local（已被 .gitignore 忽略）
    node scripts/publish-gitee.mjs     # 自动读 app.json 的版本，建发行版并上传 APK
    ```
 
