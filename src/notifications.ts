@@ -78,7 +78,7 @@ async function ensureChannel() {
     bypassDnd: true,
     showBadge: true,
     enableLights: true,
-    lightColor: '#17493C',
+    lightColor: '#CC4520',
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     audioAttributes: {
       usage: Notifications.AndroidAudioUsage.ALARM,
@@ -163,8 +163,15 @@ export async function scheduleReminders(reminders: Reminder[]): Promise<number> 
  * 立刻排一条几秒后的测试通知。
  * 课前提醒是「未来的事」，用户没法当场验收；给他一个 5 秒的，权限、通道、
  * 声音、震动、横幅一次全验到。
+ *
+ * 文案必须和真正的课前提醒长一模一样（课名 · 教室 + 天气那行）：
+ * 以前这里写死了「soyo 测试提醒」，所以改了提醒文案再点测试，看到的还是旧样子，
+ * 白白以为改动没生效。没有可预览的课次时才退回通用文案。
  */
-export async function sendTestReminder(delaySeconds = 5): Promise<boolean> {
+export async function sendTestReminder(
+  delaySeconds = 5,
+  sample?: { title: string; body: string }
+): Promise<boolean> {
   if (!isNotificationSupported()) return false;
   installForegroundHandler();
   await ensureChannel();
@@ -172,8 +179,11 @@ export async function sendTestReminder(delaySeconds = 5): Promise<boolean> {
   const state = await ensurePermission();
   if (state !== 'granted') return false;
 
+  const title = sample?.title ?? 'soyo 测试提醒';
+  const body = sample?.body ?? '提醒通道正常，可按时收到课前提醒。';
+
   await Notifications.scheduleNotificationAsync({
-    content: reminderContent('soyo 测试提醒', '提醒通道正常，可按时收到课前提醒。', { test: true }),
+    content: reminderContent(title, body, { test: true }),
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: new Date(Date.now() + Math.max(1, delaySeconds) * 1000),

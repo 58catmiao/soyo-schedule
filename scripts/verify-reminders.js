@@ -69,11 +69,29 @@ check('提前 15 分钟 → 07:45 响', () => {
   assert.strictEqual(first.fireAt.getHours(), 7);
   assert.strictEqual(first.fireAt.getMinutes(), 45);
 });
-check('标题带提前量和课名', () => {
-  assert.strictEqual(plan[0].title, '提前 15 分钟 · 高等数学 A');
+check('标题只有课名和教室，不带提前量', () => {
+  assert.strictEqual(plan[0].title, '高等数学 A·教一201');
 });
-check('正文带时间和地点', () => {
-  assert.strictEqual(plan[0].body, '08:00 · 教一 201');
+check('正文没有天气时退回上课时刻', () => {
+  assert.strictEqual(plan[0].body, '08:00 上课');
+});
+check('教室压短：校区名丢掉', () => {
+  const long = { ...mondayCourse, id: 'c2', location: '主校区 教一 201' };
+  const p = buildReminders([long], semester, friday, options);
+  assert.strictEqual(p[0].title, '高等数学 A·教一201');
+});
+check('课名太长时教室让到正文，标题只留课名', () => {
+  const long = { ...mondayCourse, id: 'c3', name: '毛泽东思想和中国特色社会主义理论体系概论' };
+  const p = buildReminders([long], semester, friday, options);
+  assert.strictEqual(p[0].title, '毛泽东思想和中国特色社会主义理论体系概论');
+  assert.strictEqual(p[0].body, '教一201');
+});
+check('有天气时正文就是那句天气', () => {
+  const p = buildReminders([mondayCourse], semester, friday, {
+    ...options,
+    weatherLine: '☀️ 4–11℃ 晴·加衣',
+  });
+  assert.strictEqual(p[0].body, '☀️ 4–11℃ 晴·加衣');
 });
 check('全部排在 now 之后', () => {
   for (const r of plan) assert.ok(r.fireAt.getTime() > friday.getTime());

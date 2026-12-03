@@ -4,6 +4,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { AppData, Course, WEEKDAY_LABELS, Weekday } from './src/types';
 import { addDays, dateOf, parseISODate, toISODate, weekOfDate } from './src/schedule';
 import { makeInitialSemester } from './src/seed';
+import { demoData, demoFlag, demoRequested } from './src/demo';
 import { loadData, saveData } from './src/storage';
 import { DEFAULT_PREFS, ReminderPrefs, loadPrefs, savePrefs } from './src/reminderPrefs';
 import { clampLead } from './src/reminders';
@@ -25,8 +26,20 @@ import { TabBar, Tab } from './src/components/TabBar';
 import { WeekScreen } from './src/screens/WeekScreen';
 import { TodosScreen } from './src/screens/TodosScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { RecapScreen } from './src/screens/RecapScreen';
+import { buildRecap, hasRecap } from './src/recap';
 import { pinTodayWidget, refreshTodayWidget } from './src/widget/refresh';
 import { safeBottom } from './src/safeArea';
+import { skinFor } from './src/skin';
+import {
+  Weather,
+  fetchWeather,
+  loadCachedWeather,
+  reminderLine,
+  saveWeather,
+} from './src/weather';
+import { currentCoords } from './src/location';
+import { SponsorSheet } from './src/components/SponsorSheet';
 import { openUpdate } from './src/updater';
 import { useReminderScheduling } from './src/hooks/useReminderScheduling';
 import { useTodoActions } from './src/hooks/useTodoActions';
@@ -67,6 +80,13 @@ export default function App() {
     periodStart: number;
     periodEnd: number;
   } | null>(null);
+  /** 今天的天气：取不到就是 null，提醒卡少一行天气而已，不影响提醒本身 */
+  const [weather, setWeather] = useState<Weather | null>(null);
+  /** 走表用的「现在」：顶端提醒卡靠它算还有几分钟上课，每 30 秒刷一次 */
+  const [clock, setClock] = useState<Date>(() => new Date());
+  /** 学期回顾：设置页里常驻的入口，期末那几周也会自动浮出来一次 */
+  const [recapVisible, setRecapVisible] = useState(() => demoRequested() && demoFlag('recap'));
+  const [sponsorVisible, setSponsorVisible] = useState(() => demoRequested() && demoFlag('sponsor'));
   /**
    * 只在用户真的改动了课表时落盘。
    * 早先是在 data 一变就自动保存，结果**首次打开就会把示例数据写死进本地**，
@@ -91,7 +111,7 @@ export default function App() {
     handleRequestNotifications,
     handleRequestExactAlarm,
     handleTestReminder,
-  } = useReminderScheduling(data, prefs);
+  } = useReminderScheduling(data, prefs, reminderLine(weather));
 
   const {
     todoSheetVisible,
@@ -124,11 +144,10 @@ export default function App() {
     (async () => {
       const loaded = await loadData();
       if (cancelled) return;
-      // 第一次打开是空课表：不塞示例数据，让用户自己导入或用 ＋ 添加
-      const next: AppData = loaded ?? {
-        semester: makeInitialSemester(),
-        courses: [],
-      };
+      // 第一次打开是空课表：不塞示例数据，让用户自己导入或用 ＋ 添加。
+      // 例外只有一个：开发版网页端带 ?demo=1（设计验收要看真实排版）
+      const next: AppData =
+        loaded ?? (demoRequested() ? demoData() : { semester: makeInitialSemester(), courses: [] });
       setData(next);
       setWeek(clampWeek(weekOfDate(new Date(), next.semester), next.semester.totalWeeks));
     })();
@@ -154,6 +173,36 @@ export default function App() {
     if (!data) return;
     void refreshTodayWidget(data);
   }, [data]);
+
+  /**
+   * 天气：先把上次存下的填上（打开就有数字），再在后台取一次新的。
+   * 定位和取数都不该挡住界面，失败就用缓存顶着，提醒卡的天气那行少一行而已。
+   */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const cached = await loadCachedWeather();
+      if (!cancelled && cached) setWeather(cached);
+      try {
+        const { coords } = await currentCoords();
+        const fresh = await fetchWeather(coords);
+        if (cancelled) return;
+        setWeather(fresh);
+        await saveWeather(fresh);
+      } catch {
+        // 取不到就算了：缓存还在就继续用，没缓存就只是不显示天气
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** 走表：顶端提醒卡要判断「还有几分钟上课」，界面开着的时候每 30 秒对一次时间 */
+  useEffect(() => {
+    const timer = setInterval(() => setClock(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleToggleReminders = (enabled: boolean) => {
     const next = { ...prefs, enabled };
@@ -193,6 +242,14 @@ export default function App() {
   const { semester, courses } = data;
   const totalWeeks = semester.totalWeeks;
   const currentWeek = clampWeek(weekOfDate(new Date(), semester), totalWeeks);
+  /** 底图跟着日期和学期周次自己换，用户不用选 */
+  const skin = skinFor(clock, semester);
+
+  /** 空课表不弹回顾：一屏接一屏的空白没人想翻 */
+  const openRecap = () => {
+    if (!hasRecap(buildRecap(semester, courses))) return;
+    setRecapVisible(true);
+  };
 
   const openAddCourse = () => {
     setEditing(null);
@@ -288,8 +345,8 @@ export default function App() {
 
   return (
     <View style={styles.root}>
-      {/* 柔光底：绝对定位铺满，不参与布局，页面高度只跟内容走 */}
-      <Image source={require('./assets/glow-bg.png')} style={styles.glow} resizeMode="cover" />
+      {/* 季节底图：照片和薄纱在 scripts/bake-skin-assets.py 里已经合成在一张图上 */}
+      <Image source={skin.bg} style={styles.glow} resizeMode="cover" />
       <StatusBar style="dark" />
 
       <View style={styles.content}>
@@ -344,6 +401,8 @@ export default function App() {
             }}
             onOpenPermissionGuide={() => setPermissionSheetVisible(true)}
             onOpenImport={() => setWebImportVisible(true)}
+            onOpenRecap={openRecap}
+            onOpenSponsor={() => setSponsorVisible(true)}
             onPinWidget={() => {
               void handlePinWidget();
             }}
@@ -440,6 +499,15 @@ export default function App() {
         onClose={() => setWebImportVisible(false)}
         onImported={handleImported}
       />
+
+      <RecapScreen
+        visible={recapVisible}
+        semester={semester}
+        courses={courses}
+        onClose={() => setRecapVisible(false)}
+      />
+
+      <SponsorSheet visible={sponsorVisible} onClose={() => setSponsorVisible(false)} />
 
       <PinHintModal
         visible={pinHintVisible}

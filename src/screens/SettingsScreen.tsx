@@ -44,6 +44,8 @@ interface Props {
   onTestReminder: () => void;
   onOpenPermissionGuide: () => void;
   onOpenImport: () => void;
+  onOpenRecap: () => void;
+  onOpenSponsor: () => void;
   onPinWidget: () => void;
   onShiftStart: (days: number) => void;
   onChangeWeeks: (delta: number) => void;
@@ -109,6 +111,8 @@ export function SettingsScreen({
   onTestReminder,
   onOpenPermissionGuide,
   onOpenImport,
+  onOpenRecap,
+  onOpenSponsor,
   onPinWidget,
   onShiftStart,
   onChangeWeeks,
@@ -194,7 +198,7 @@ export function SettingsScreen({
             ? '已发出。请将 App 置于后台，5 秒内应收到通知。'
             : testState === 'failed'
               ? '发送失败：请检查系统通知权限，或确认当前非网页预览。'
-              : '点击后 5 秒发送一条测试通知，用于确认权限与声音。'}
+              : '点击后 5 秒发一条，内容与真正的课前提醒一致（课名 · 教室 + 天气），用来确认样式、权限与声音。'}
         </Text>
         {nextReminderLabel ? (
           <View style={styles.kvRow}>
@@ -258,6 +262,7 @@ export function SettingsScreen({
           value={courseCount ? `现有 ${courseCount} 门` : '暂无课程'}
           onPress={onOpenImport}
         />
+        <ActionRow label="学期回顾" value="翻一翻这学期" onPress={onOpenRecap} />
         <ActionRow label="放到手机桌面" value="桌面小组件" onPress={onPinWidget} />
         <Pressable
           onPress={() => {
@@ -370,6 +375,15 @@ export function SettingsScreen({
         <Text style={styles.note}>
           课表仅保存在本机，不做上传。导入通过学校教务系统的网页进行，soyo 不接触账号密码。
         </Text>
+      </Section>
+
+      <Section title="支持">
+        <ActionRow
+          label="赞助 soyo"
+          value="没有广告，也没有会员"
+          onPress={onOpenSponsor}
+          last
+        />
       </Section>
 
       <Text style={styles.signature}>每天去哪，一眼即知。</Text>

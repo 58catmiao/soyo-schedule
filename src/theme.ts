@@ -52,6 +52,9 @@ export const colors = {
   linkSoft: '#DEEAF7',
   danger: '#A3210F',
   dangerSoft: '#F6E0D8',
+  /** 荧光笔：暖琥珀，压在正文后面不抢黑字；两层深浅叠出笔触 */
+  marker: 'rgba(244,197,106,0.55)',
+  markerDeep: 'rgba(238,176,74,0.40)',
 
   // ↓ 兼容旧代码的别名（早期组件直接用这些名字）
   paper: '#EAF0F6',

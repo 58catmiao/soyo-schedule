@@ -27,7 +27,12 @@ export type NotificationPermission = 'granted' | 'denied' | 'unsupported' | 'unk
  * 抽出来是因为 App 里光这块就有三件事：首次启动要权限、回前台重读权限、
  * 排期指纹不变就不重复打扰系统。放在一起看比塞在 App 里清楚。
  */
-export function useReminderScheduling(data: AppData | null, prefs: ReminderPrefs) {
+export function useReminderScheduling(
+  data: AppData | null,
+  prefs: ReminderPrefs,
+  /** 今天的天气一句话，接在提醒正文后面；没有就不加 */
+  weatherLine?: string
+) {
   const [permission, setPermission] = useState<NotificationPermission>(
     isNotificationSupported() ? 'unknown' : 'unsupported'
   );
@@ -166,16 +171,19 @@ export function useReminderScheduling(data: AppData | null, prefs: ReminderPrefs
       const reminders = buildReminders(data.courses, data.semester, new Date(), {
         ...RESCHEDULE_OPTIONS,
         leadMinutes: prefs.leadMinutes,
+        weatherLine,
       });
 
       if (!cancelled) {
         const first = reminders[0];
         if (first) {
-          const name = first.title.split('·').slice(1).join('·').trim() || '上课';
+          // 标签要的是课名。以前是从标题里切「·」后面那截，结果切出来的是教室，
+          // 课名太长（教室里挪进正文）时干脆切成空的。按 courseId 回课表取名字才靠谱。
+          const course = data.courses.find((c) => c.id === first.courseId);
           setNextReminderLabel(
             `${first.fireAt.getMonth() + 1} 月 ${first.fireAt.getDate()} 日 ${formatTime(
               first.fireAt
-            )} · ${name}`
+            )} · ${course?.name ?? '上课'}`
           );
         } else {
           setNextReminderLabel(null);
@@ -207,6 +215,7 @@ export function useReminderScheduling(data: AppData | null, prefs: ReminderPrefs
     resumeTick,
     permissions.notifications,
     permissions.exactAlarm,
+    weatherLine,
   ]);
 
   /** 课表整个换了 / 学期挪了：让下一次排期别被指纹挡住 */
@@ -231,11 +240,26 @@ export function useReminderScheduling(data: AppData | null, prefs: ReminderPrefs
     await refreshPermissions();
   }, [refreshPermissions]);
 
+  /**
+   * 测试通知必须长得和真正的课前提醒一样（课名 · 教室 + 天气）。
+   * 不然改了提醒文案、用户点一下测试还是看见旧的，会以为改动压根没生效。
+   * 这里按排期那套口径算出「下一条」，拿它的标题和正文当样品。
+   */
   const handleTestReminder = useCallback(async () => {
-    const ok = await sendTestReminder(5);
+    const sample = data
+      ? buildReminders(data.courses, data.semester, new Date(), {
+          ...RESCHEDULE_OPTIONS,
+          leadMinutes: prefs.leadMinutes,
+          weatherLine,
+        })[0]
+      : undefined;
+    const ok = await sendTestReminder(
+      5,
+      sample ? { title: sample.title, body: sample.body } : undefined
+    );
     setTestState(ok ? 'sent' : 'failed');
     setTimeout(() => setTestState('idle'), 10_000);
-  }, []);
+  }, [data, prefs.leadMinutes, weatherLine]);
 
   return {
     permission,

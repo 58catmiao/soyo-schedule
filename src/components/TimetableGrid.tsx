@@ -3,10 +3,11 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Course, Semester, Todo, WEEKDAY_LABELS, WEEKDAYS, Weekday } from '../types';
 import { coursesInWeek, datesOfWeek, toISODate } from '../schedule';
 import { pendingCountOn } from '../todos';
+import { planBlockText } from '../courseText';
 import { colors, glassCard, radius, type as t } from '../theme';
 
-const LABEL_W = 30;
-const CELL_H = 54;
+const LABEL_W = 16;
+const CELL_H = 58;
 
 interface Props {
   semester: Semester;
@@ -113,13 +114,20 @@ export function TimetableGrid({
               course.periodStart === course.periodEnd
                 ? `第 ${course.periodStart} 节`
                 : `第 ${course.periodStart}–${course.periodEnd} 节`;
+            // 课块里直接读出课程、地点、老师，不用点进详情
+            const text = planBlockText({
+              span,
+              cellH: CELL_H,
+              location: course.location,
+              teacher: course.teacher,
+            });
             return (
               <Pressable
                 key={course.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${course.name}，周${WEEKDAY_LABELS[course.weekday]}，${periodsText}${
-                  course.location ? `，${course.location}` : ''
-                }`}
+                  text.room ? `，${text.room}` : ''
+                }${text.teacher ? `，${text.teacher}` : ''}`}
                 onPress={() => onPressCourse(course)}
                 onLongPress={() => onLongPressCourse(course)}
                 style={({ pressed }) => [
@@ -134,9 +142,19 @@ export function TimetableGrid({
                   pressed && styles.blockPressed,
                 ]}
               >
-                <Text numberOfLines={3} style={styles.blockName}>
+                <Text numberOfLines={text.nameLines} style={styles.blockName}>
                   {course.name}
                 </Text>
+                {text.room ? (
+                  <Text numberOfLines={1} style={styles.blockMeta}>
+                    {text.room}
+                  </Text>
+                ) : null}
+                {text.teacher ? (
+                  <Text numberOfLines={1} style={styles.blockMeta}>
+                    {text.teacher}
+                  </Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -148,7 +166,7 @@ export function TimetableGrid({
 
 const styles = StyleSheet.create({
   card: {
-    marginHorizontal: 12,
+    marginHorizontal: 4,
     marginTop: 12,
     borderRadius: radius.card,
     overflow: 'hidden',
@@ -220,15 +238,26 @@ const styles = StyleSheet.create({
     borderRadius: radius.block,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.75)',
-    paddingHorizontal: 4,
-    paddingVertical: 4,
+    // 列宽只有五十来像素，左右内边距必须抠着给：省下来的每一点都是课程名的字宽
+    paddingLeft: 3,
+    paddingRight: 3,
+    paddingTop: 3,
+    paddingBottom: 3,
     overflow: 'hidden',
   },
   blockPressed: { opacity: 0.72 },
+  /** 行高写死：courseText.planBlockText 是按这两个数算行数的，改一个就得改另一个 */
   blockName: {
-    fontSize: 10,
-    lineHeight: 12.5,
+    fontSize: 10.5,
+    lineHeight: 12.2,
     fontWeight: '700',
+    letterSpacing: -0.2,
     color: colors.ink,
+  },
+  blockMeta: {
+    fontSize: 10.5,
+    lineHeight: 12,
+    fontWeight: '500',
+    color: '#3E4A57',
   },
 });

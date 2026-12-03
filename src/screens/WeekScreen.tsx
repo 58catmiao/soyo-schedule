@@ -127,7 +127,7 @@ export function WeekScreen({
         })}
       >
         {courses.length > 0 ? (
-          <Text style={styles.hint}>点击课块查看详情 · 长按编辑 · 点击空格新增 · 左右滑动换周</Text>
+          <Text style={styles.hint}>课块直接显示教室与老师 · 长按编辑 · 点空格新增 · 左右滑动换周</Text>
         ) : null}
 
         {reminderEnabled ? (

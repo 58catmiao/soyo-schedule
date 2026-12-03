@@ -1,5 +1,6 @@
 import { Course, Semester } from './types';
 import { formatTime, upcomingSessions } from './schedule';
+import { emWidth, shortRoom } from './courseText';
 
 /** 一条待发提醒：把「哪门课、什么时候、提前多久」算成确定的触发时刻 */
 export interface Reminder {
@@ -19,6 +20,11 @@ export interface ReminderOptions {
   days: number;
   /** 最多排多少条 */
   maxCount: number;
+  /**
+   * 接在正文后面的天气一句话（「今天 4–11℃，小雨，记得带伞」）。
+   * 天气是按天算的，同一天排出来的每条提醒都带同一句；拿不到天气就不加。
+   */
+  weatherLine?: string;
 }
 
 /**
@@ -48,6 +54,37 @@ export const RESCHEDULE_OPTIONS: ReminderOptions = {
 
 /** 常用提前量（只是快捷按钮，真正存的是用户自己填的分钟数） */
 export const LEAD_CHOICES = [5, 10, 15, 30, 60];
+
+/**
+ * 横幅标题的宽度预算（汉字宽为单位）。
+ * 系统横幅一行大约放得下 20 个半角字符，这里留足余量：小屏、系统字体调大时也不会被截。
+ */
+export const NOTIFY_TITLE_BUDGET = 12;
+
+export interface NotifyText {
+  title: string;
+  body: string;
+}
+
+/**
+ * 通知横幅的两行字。
+ *
+ * 横幅的行数和字号都是系统定的，App 改不了，能决定的只有「放什么字」：
+ * 标题一行、正文一行，多出来的直接变成省略号。所以这里按宽度预算装字——
+ * 课名 + 教室装得下就同排；装不下就把教室让到正文，让省略号只作用在课名上
+ * （课名截一半，总比「完全不知道在哪上课」强）。
+ * 教室一律先过 shortRoom：教务导出的「主校区 教一201」原样塞进去必然被截掉一半。
+ */
+export function notifyText(course: Pick<Course, 'name' | 'location'>, body: string): NotifyText {
+  const name = course.name.trim();
+  const room = shortRoom(course.location);
+  const rest = body.trim();
+  if (!room) return { title: name, body: rest };
+  const joined = `${name}·${room}`;
+  if (emWidth(joined) <= NOTIFY_TITLE_BUDGET) return { title: joined, body: rest };
+  // 课名太长：教室挪到正文，标题只留课名
+  return { title: name, body: room };
+}
 
 /** 提前量的上限：再大就没意义了（课与课之间没那么久） */
 export const MAX_LEAD_MINUTES = 240;
@@ -87,13 +124,17 @@ export function buildReminders(
     if (fireAt.getTime() <= now.getTime()) continue;
 
     const { course } = session;
-    const parts = [formatTime(session.startsAt)];
-    if (course.location?.trim()) parts.push(course.location.trim());
+    // 通知横幅就两行：标题「课名·教室」，正文留给天气（带 emoji，一眼看出下不下雨）；
+    // 拿不到天气就退回上课时刻。两行都按宽度预算装字，别让系统把后半截省略掉。
+    const text = notifyText(
+      course,
+      options.weatherLine ?? `${formatTime(session.startsAt)} 上课`
+    );
 
     out.push({
       courseId: course.id,
-      title: `${describeLead(options.leadMinutes)} · ${course.name}`,
-      body: parts.join(' · '),
+      title: text.title,
+      body: text.body,
       fireAt,
       startsAt: session.startsAt,
     });
