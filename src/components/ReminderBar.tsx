@@ -1,5 +1,5 @@
 import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { describeLead } from '../reminders';
+import { reminderStatusText } from '../reminders';
 import { colors, radius, type as t } from '../theme';
 import { LeadDial } from './LeadDial';
 
@@ -27,14 +27,8 @@ export function ReminderBar({
 }: Props) {
   const supported = permission !== 'unsupported';
 
-  const status = (() => {
-    if (!supported) return '网页版无法接收通知，安装到手机后可用。';
-    if (permission === 'denied') return '系统通知权限被拒，请前往设置允许。';
-    if (!enabled) return `开启后每节课${describeLead(leadMinutes)}提醒。`;
-    if (scheduledCount === null) return '正在排期…';
-    if (scheduledCount === 0) return '近 7 天无待提醒课程。';
-    return `已排 ${scheduledCount} 条 · 打开 App 时自动重排。`;
-  })();
+  // 文案口径统一放在 reminders.ts 的纯函数里：天数跟着排期窗口走，不再手写。
+  const status = reminderStatusText({ supported, permission, enabled, leadMinutes, scheduledCount });
 
   return (
     <View style={styles.wrap}>

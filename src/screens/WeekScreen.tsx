@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Course, Semester, Todo, Weekday } from '../types';
 import { datesOfWeek, formatRange } from '../schedule';
 import { describeLead } from '../reminders';
-import { colors, glassCard, glassHeader, radius, type as t } from '../theme';
+import { backdropDim, colors, glassCard, glassHeader, radius, type as t } from '../theme';
 import { safeTop } from '../safeArea';
 import { WeekPager, WeekPagerHandle } from '../components/WeekPager';
 
@@ -47,6 +47,8 @@ export function WeekScreen({
   const pager = useRef<WeekPagerHandle>(null);
   const atFirst = week <= 1;
   const atLast = week >= semester.totalWeeks;
+  /** 点周次标题弹出的周次网格：只能 ±1 的时候，跳到第 12 周要点 11 次 */
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // 箭头和滑动走同一条路：都交给 pager 做跟手/收尾动画，到头时给一次回弹
   const goPrev = () => pager.current?.goPrev();
@@ -71,10 +73,22 @@ export function WeekScreen({
         <View style={styles.topRow}>
           <Text style={styles.brand}>soyo</Text>
           <View style={styles.spacer} />
-          <Pressable onPress={onAddCourse} hitSlop={10} style={styles.textBtnHit}>
+          <Pressable
+            onPress={onAddCourse}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="添加课程"
+            style={styles.textBtnHit}
+          >
             <Text style={styles.addBtn}>＋ 添加</Text>
           </Pressable>
-          <Pressable onPress={onOpenImport} hitSlop={10} style={styles.textBtnHit}>
+          <Pressable
+            onPress={onOpenImport}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="导入课表"
+            style={styles.textBtnHit}
+          >
             <Text style={styles.textBtn}>导入课表</Text>
           </Pressable>
         </View>
@@ -89,8 +103,16 @@ export function WeekScreen({
             >
               <Text style={[styles.arrow, atFirst && styles.arrowOff]}>‹</Text>
             </Pressable>
-            <Pressable onPress={() => onWeekChange(currentWeek)} hitSlop={8} style={styles.titleHit}>
+            <Pressable
+              onPress={() => setPickerOpen(true)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`选择周次，当前第 ${week} 周`}
+              accessibilityHint="打开周次列表，可以直接跳到任意一周"
+              style={styles.titleHit}
+            >
               <Text style={styles.weekTitle}>第 {week} 周</Text>
+              <Text style={styles.weekCaret}>▾</Text>
             </Pressable>
             <Pressable
               onPress={goNext}
@@ -165,6 +187,68 @@ export function WeekScreen({
           onPressBlank={onPressBlank}
         />
       </Animated.ScrollView>
+
+      {/* 周次直选：从第 1 周跳到第 12 周，以前要点 11 次箭头 */}
+      <Modal
+        visible={pickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPickerOpen(false)}
+      >
+        <View style={styles.pickerRoot}>
+          <Pressable style={styles.pickerBackdrop} onPress={() => setPickerOpen(false)} />
+          <View style={styles.pickerCard}>
+            <Text style={styles.pickerTitle}>跳到第几周</Text>
+            <Text style={styles.pickerSub}>
+              共 {semester.totalWeeks} 周 · 浅底是本周
+            </Text>
+            <ScrollView
+              contentContainerStyle={styles.pickerGrid}
+              showsVerticalScrollIndicator={false}
+            >
+              {Array.from({ length: semester.totalWeeks }, (_, i) => i + 1).map((w) => {
+                const isNow = w === currentWeek;
+                const isPicked = w === week;
+                return (
+                  <Pressable
+                    key={w}
+                    onPress={() => {
+                      onWeekChange(w);
+                      setPickerOpen(false);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`第 ${w} 周${isNow ? '，本周' : ''}${isPicked ? '，当前' : ''}`}
+                    style={({ pressed }) => [
+                      styles.pickerCell,
+                      isNow && styles.pickerCellNow,
+                      isPicked && styles.pickerCellPicked,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.pickerCellText,
+                        isNow && styles.pickerCellTextNow,
+                        isPicked && styles.pickerCellTextPicked,
+                      ]}
+                    >
+                      {w}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Pressable
+              onPress={() => setPickerOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="关闭周次选择"
+              style={({ pressed }) => [styles.pickerClose, pressed && styles.pressed]}
+            >
+              <Text style={styles.pickerCloseText}>取消</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -199,7 +283,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 2,
   },
-  titleHit: { paddingVertical: 2 },
+  titleHit: { paddingVertical: 2, flexDirection: 'row', alignItems: 'center' },
+  weekCaret: {
+    fontSize: t.micro + 2,
+    color: colors.inkFaint,
+    marginLeft: 2,
+    marginRight: 4,
+    lineHeight: 16,
+  },
   arrow: { fontSize: t.title, color: colors.inkSoft, lineHeight: 20 },
   arrowOff: { opacity: 0.25 },
   weekTitle: {
@@ -263,4 +354,64 @@ const styles = StyleSheet.create({
     color: colors.inkSoft,
   },
   pressed: { opacity: 0.7 },
+  pickerRoot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pickerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    ...backdropDim,
+  },
+  pickerCard: {
+    width: '84%',
+    maxHeight: '74%',
+    paddingTop: 18,
+    paddingBottom: 10,
+    borderRadius: radius.card,
+    ...glassCard,
+  },
+  pickerTitle: {
+    paddingHorizontal: 20,
+    fontSize: t.title,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  pickerSub: {
+    paddingHorizontal: 20,
+    marginTop: 4,
+    fontSize: t.micro,
+    color: colors.inkSoft,
+  },
+  pickerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
+  pickerCell: {
+    width: 46,
+    height: 42,
+    margin: 4,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  pickerCellNow: { backgroundColor: colors.primarySoft, borderColor: colors.primarySoft },
+  pickerCellPicked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pickerCellText: {
+    fontSize: t.body,
+    fontWeight: '600',
+    color: colors.inkSoft,
+    fontVariant: ['tabular-nums'],
+  },
+  pickerCellTextNow: { color: colors.primaryInk },
+  pickerCellTextPicked: { color: colors.onPrimary },
+  pickerClose: { alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10 },
+  pickerCloseText: { fontSize: t.body, color: colors.inkSoft },
 });

@@ -1,7 +1,7 @@
 /* 提醒排期的纯逻辑自测（不需要 Expo / 不需要真机） */
 
 const assert = require('assert');
-const { buildReminders, reminderSignature, describeLead, clampLead, LEAD_CHOICES, MAX_LEAD_MINUTES, DEFAULT_REMINDER_OPTIONS } = require('../.tmp/reminders');
+const { buildReminders, reminderSignature, describeLead, clampLead, LEAD_CHOICES, MAX_LEAD_MINUTES, DEFAULT_REMINDER_OPTIONS, RESCHEDULE_OPTIONS, reminderStatusText } = require('../.tmp/reminders');
 const { expandWeeks } = require('../.tmp/schedule');
 
 let passed = 0;
@@ -160,6 +160,45 @@ check('同内容指纹相同', () => {
 check('内容变了指纹就变', () => {
   const other = buildReminders([mondayCourse], semester, friday, { ...options, leadMinutes: 30 });
   assert.notStrictEqual(reminderSignature(plan), reminderSignature(other));
+});
+
+console.log('状态文案');
+const statusBase = { supported: true, permission: 'granted', enabled: true, leadMinutes: 15 };
+check('没排到课时念的天数就是排期窗口的天数', () => {
+  // 这里以前写死「近 7 天」，而实际排的是 21 天：文案和系统做的必须是同一个数
+  const text = reminderStatusText({ ...statusBase, scheduledCount: 0 });
+  assert.strictEqual(text, `近 ${RESCHEDULE_OPTIONS.days} 天无待提醒课程。`);
+  assert.ok(text.includes('近 21 天'), '排期窗口就是 21 天');
+  assert.ok(!text.includes('近 7 天'), '不该再出现写死的 7 天');
+});
+check('排到了就报条数', () => {
+  assert.strictEqual(
+    reminderStatusText({ ...statusBase, scheduledCount: 3 }),
+    '已排 3 条 · 打开 App 时自动重排。'
+  );
+});
+check('还没算出来时说正在排期', () => {
+  assert.strictEqual(reminderStatusText({ ...statusBase, scheduledCount: null }), '正在排期…');
+});
+check('开关关着时说提前量', () => {
+  assert.strictEqual(
+    reminderStatusText({ ...statusBase, enabled: false, scheduledCount: null }),
+    '开启后每节课提前 15 分钟提醒。'
+  );
+});
+check('权限被拒 / 网页版的两句话保持原样', () => {
+  assert.strictEqual(
+    reminderStatusText({ ...statusBase, permission: 'denied', scheduledCount: 0 }),
+    '系统通知权限被拒，请前往设置允许。'
+  );
+  assert.strictEqual(
+    reminderStatusText({ ...statusBase, supported: false, permission: 'unsupported' }),
+    '网页版无法接收通知，安装到手机后可用。'
+  );
+});
+check('排期窗口比默认 7 天宽', () => {
+  assert.strictEqual(DEFAULT_REMINDER_OPTIONS.days, 7);
+  assert.strictEqual(RESCHEDULE_OPTIONS.days, 21);
 });
 
 console.log('');

@@ -40,6 +40,8 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
   const [todoDate, setTodoDate] = useState(date);
   const [note, setNote] = useState('');
   const [done, setDone] = useState(false);
+  /** 删除要点两次：第一次只是上膛，几秒后自动退弹 */
+  const [armed, setArmed] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -57,6 +59,19 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
   }, [visible, initial, date]);
 
   const canSave = title.trim().length > 0;
+
+  // 每次打开都复位。只盯 id 盯不住：关掉再打开同一条待办时 id 根本没变，
+  // 会带着上一次的 armed 一点就删（课程删除踩过同一个坑）。
+  useEffect(() => {
+    if (visible) setArmed(false);
+  }, [visible, initial]);
+
+  // 「再点一次」只在几秒内算数：放着不管就自动撤销，手滑也不会误删
+  useEffect(() => {
+    if (!armed) return undefined;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed]);
 
   const submit = () => {
     if (!canSave) return;
@@ -164,10 +179,24 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
 
             {initial && onDelete ? (
               <Pressable
-                onPress={() => onDelete(initial.id)}
-                style={({ pressed }) => [styles.deleteBtn, pressed && styles.pressed]}
+                onPress={() => {
+                  if (!armed) {
+                    setArmed(true);
+                    return;
+                  }
+                  onDelete(initial.id);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={armed ? '再次点击确认删除待办' : '删除待办'}
+                style={({ pressed }) => [
+                  styles.deleteBtn,
+                  armed && styles.deleteBtnArmed,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={styles.deleteText}>删除待办</Text>
+                <Text style={[styles.deleteText, armed && styles.deleteTextArmed]}>
+                  {armed ? '再次点击确认删除' : '删除待办'}
+                </Text>
               </Pressable>
             ) : null}
           </ScrollView>
@@ -282,7 +311,15 @@ const styles = StyleSheet.create({
   },
   saveBtnDisabled: { backgroundColor: colors.lineStrong },
   saveBtnText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
-  deleteBtn: { marginTop: 10, height: 44, alignItems: 'center', justifyContent: 'center' },
+  deleteBtn: {
+    marginTop: 10,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteBtnArmed: { backgroundColor: colors.danger },
   deleteText: { fontSize: t.body, color: colors.danger },
+  deleteTextArmed: { color: colors.onPrimary, fontWeight: '600' },
   pressed: { opacity: 0.7 },
 });

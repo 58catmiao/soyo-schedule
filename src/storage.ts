@@ -35,10 +35,16 @@ export async function loadData(): Promise<AppData | null> {
   }
 }
 
-export async function saveData(data: AppData): Promise<void> {
+/**
+ * 落盘。失败返回 false，不再静默吞掉：
+ * 写不进去时界面上必须能看见，否则用户改了课表、下次打开发现回退了，
+ * 只会以为 App 在吃数据。调用方负责把 false 变成一条可见提示。
+ */
+export async function saveData(data: AppData): Promise<boolean> {
   try {
     await AsyncStorage.setItem(KEY, JSON.stringify(data));
+    return true;
   } catch {
-    // 本地落盘失败不该让界面崩；最坏情况是下次打开还是上次保存的课表
+    return false;
   }
 }

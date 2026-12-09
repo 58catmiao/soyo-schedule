@@ -1,11 +1,11 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { AppData, Course, WEEKDAY_LABELS, Weekday } from './src/types';
 import { addDays, dateOf, parseISODate, toISODate, weekOfDate } from './src/schedule';
 import { makeInitialSemester } from './src/seed';
 import { demoData, demoFlag, demoRequested } from './src/demo';
-import { loadData, saveData } from './src/storage';
+import { loadData } from './src/storage';
 import { DEFAULT_PREFS, ReminderPrefs, loadPrefs, savePrefs } from './src/reminderPrefs';
 import { clampLead } from './src/reminders';
 import {
@@ -44,6 +44,9 @@ import { openUpdate } from './src/updater';
 import { useReminderScheduling } from './src/hooks/useReminderScheduling';
 import { useTodoActions } from './src/hooks/useTodoActions';
 import { useUpdateCheck } from './src/hooks/useUpdateCheck';
+import { usePersistData } from './src/hooks/usePersistData';
+import { useAndroidBack } from './src/hooks/useAndroidBack';
+import { SaveFailedBanner } from './src/components/SaveFailedBanner';
 
 /**
  * 周次永远落在 1..总周数 之间。
@@ -57,8 +60,8 @@ function clampWeek(week: number, totalWeeks: number): number {
 export default function App() {
   const bottomPad = safeBottom();
   const [data, setData] = useState<AppData | null>(null);
-  /** 用户动过课表才落盘：只有 commit 会把它点亮（首启的示例数据不该被写死） */
-  const dirtyRef = useRef(false);
+  /** 落盘：只有 commit 点过的改动才写；写失败会把提示翻到界面上，留一次重试 */
+  const { markDirty, saveFailed, retry: retrySave } = usePersistData(data);
   const [tab, setTab] = useState<Tab>('week');
   const [week, setWeek] = useState(1);
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -95,9 +98,9 @@ export default function App() {
   const commit = useCallback((updater: (prev: AppData) => AppData) => {
     // 落盘不放在 updater 里：updater 会被 React 重复调用（StrictMode 下尤其），
     // 副作用混在里面既可能写两次，写失败也没人知道。这里只打标记，写到 effect 里。
-    dirtyRef.current = true;
+    markDirty();
     setData((prev) => (prev ? updater(prev) : prev));
-  }, []);
+  }, [markDirty]);
 
   const {
     permission,
@@ -162,11 +165,16 @@ export default function App() {
     setWeek((w) => clampWeek(w, data.semester.totalWeeks));
   }, [data]);
 
-  useEffect(() => {
-    if (!dirtyRef.current || !data) return;
-    dirtyRef.current = false;
-    void saveData(data);
-  }, [data]);
+  /**
+   * 安卓返回键：不在课表页时先回课表，再按一次才退出。
+   * 以前没有任何监听，在设置页按返回会直接退 App，用户会以为自己点错了。
+   * 各个弹层自己处理返回（Modal 的 onRequestClose），这里只管页签。
+   */
+  useAndroidBack(() => {
+    if (tab === 'week') return false;
+    setTab('week');
+    return true;
+  });
 
   /** 课表一变就顺手把桌面小组件刷一遍（桌面上没放组件时什么都不会发生） */
   useEffect(() => {
@@ -426,6 +434,8 @@ export default function App() {
           />
         ) : null}
       </View>
+
+      {saveFailed ? <SaveFailedBanner onRetry={retrySave} /> : null}
 
       <View style={[styles.tabHolder, { paddingBottom: bottomPad + 10 }]}>
         <TabBar value={tab} onChange={setTab} />

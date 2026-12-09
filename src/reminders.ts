@@ -102,6 +102,34 @@ export function describeLead(minutes: number): string {
   return Number.isInteger(hours) ? `提前 ${hours} 小时` : `提前 ${minutes} 分钟`;
 }
 
+export type ReminderStatusPermission = 'granted' | 'denied' | 'unsupported' | 'unknown';
+
+export interface ReminderStatusInput {
+  /** 当前平台有没有通知通道（网页版没有） */
+  supported: boolean;
+  permission: ReminderStatusPermission;
+  enabled: boolean;
+  leadMinutes: number;
+  /** 系统里实际排上的条数；null 表示还没算出来 */
+  scheduledCount: number | null;
+}
+
+/**
+ * 提醒卡上那行状态文案。
+ *
+ * 抽成纯函数有两个原因：一是网页版和原生要念同一句话；
+ * 二是「几天内没有课」这个天数必须跟着排期窗口走——以前这里写死 7 天，
+ * 而实际排期窗口早就放宽到 21 天，两个数字各自跑偏，用户看到的和系统做的是两回事。
+ */
+export function reminderStatusText(input: ReminderStatusInput): string {
+  if (!input.supported) return '网页版无法接收通知，安装到手机后可用。';
+  if (input.permission === 'denied') return '系统通知权限被拒，请前往设置允许。';
+  if (!input.enabled) return `开启后每节课${describeLead(input.leadMinutes)}提醒。`;
+  if (input.scheduledCount === null) return '正在排期…';
+  if (input.scheduledCount === 0) return `近 ${RESCHEDULE_OPTIONS.days} 天无待提醒课程。`;
+  return `已排 ${input.scheduledCount} 条 · 打开 App 时自动重排。`;
+}
+
 /**
  * 把课表算成一串「确定时刻」的提醒。
  *
