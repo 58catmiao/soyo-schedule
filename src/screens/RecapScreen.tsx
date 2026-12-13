@@ -7,6 +7,7 @@ import {
   type NativeSyntheticEvent,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -15,10 +16,11 @@ import {
 } from 'react-native';
 import { Course, Semester, WEEKDAY_LABELS, Weekday } from '../types';
 import { buildRecap, hasRecap, RecapStats } from '../recap';
-import { dateOf, datesOfWeek, periodSlot } from '../schedule';
+import { dateOf, datesOfWeek, periodSlot, weekOfDate } from '../schedule';
 import { colors, radius, shadow, type as t } from '../theme';
 import { safeBottom, safeTop } from '../safeArea';
-import { MarkerHighlight } from '../components/MarkerHighlight';
+import { MarkerHighlight, type MarkerRow } from '../components/MarkerHighlight';
+import { useAndroidBack } from '../hooks/useAndroidBack';
 
 /** 学期回顾：七页横向翻页，最后一页是分享卡。
  *  view-shot 用 require 兜底；expo-file-system 只动态 import（静态引会把网页版刷白，见 apkUpdate）。
@@ -54,7 +56,7 @@ interface Props {
 }
 
 export function RecapScreen({ visible, semester, courses, onClose }: Props) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const stats = useMemo(() => buildRecap(semester, courses), [semester, courses]);
   const [page, setPage] = useState(0);
   /** 列表实际高度：每页照它撑满，不靠百分比去猜 */
@@ -81,6 +83,25 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
   const onMomentumEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     setPage(Math.max(0, Math.min(PAGE_COUNT - 1, Math.round(event.nativeEvent.contentOffset.x / width))));
   };
+
+  /**
+   * 返回上一页，第 1 页才关掉回顾。
+   *
+   * 两个入口都走它：这一层是 Modal，安卓的原生对话框会先把返回键吃掉、回调 onRequestClose，
+   * 而系统返回键那条路归 useAndroidBack。以前 onRequestClose 直接 onClose，
+   * 翻到第 4 页按一下返回就整段跳回课表。
+   */
+  const handleBack = () => {
+    if (!visible) return false;
+    if (page > 0) {
+      go(page - 1);
+      return true;
+    }
+    onClose();
+    return true;
+  };
+
+  useAndroidBack(handleBack);
 
   const saveImage = async () => {
     if (saving) return;
@@ -121,17 +142,69 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
   const streakDay = dateOf(stats.streakWeek, stats.streakWeekday ?? 1, semester);
   const streakSubjects = new Set(stats.streakCourses.filter(Boolean));
 
+  // 学期走到第几周：weekOfDate 在开学前是 0 或负数、学期结束后大于总周数
+  const totalWeeks = stats.weekCounts.length;
+  const nowWeek = weekOfDate(new Date(), semester);
+  // 只把上完的整周算进「已上」：当前这一周还没走完
+  const doneWeeks = Math.max(0, Math.min(totalWeeks, nowWeek - 1));
+  const doneSessions = stats.weekCounts.slice(0, doneWeeks).reduce((sum, n) => sum + n, 0);
+  const remainingWeeks = totalWeeks - doneWeeks;
+  const inProgress = nowWeek > 0 && nowWeek <= totalWeeks;
+  const finished = nowWeek > totalWeeks;
+  // 学期没结束时，统计口径里的总课时是「排了多少」而不是「已经上了多少」
+  const counting = finished || (inProgress && doneSessions > 0);
+  // 有课的几周课时全一样时，既没有「最轻的一周」也没有「最忙的一周」，两句话并读会打架
+  const flatWeeks = stats.lightestWeekCount === stats.busiestWeekCount;
+  const hasStreak = stats.longestStreak > 1;
+  // 点阵只有一种颜色（全亮 / 全灭）时就别摆图例了，那条图注会变成一句假话
+  const dotsNone = stats.earlyWeeks.length === 0;
+  const dotsAll = stats.earlyWeeks.length >= totalWeeks;
+  // 并列第一时不写「第二多」，同一档的教室要说成「并列」
+  const roomTies = stats.rooms.filter(
+    (room) => room.count === stats.topRoomCount && room.name !== stats.topRoom
+  );
+  const roomTail =
+    roomTies.length > 0
+      ? `并列最多的还有 ${roomTies.map((room) => room.name).join('、')}，也是 ${stats.topRoomCount} 节。`
+      : stats.rooms[1]
+        ? `第二多的是 ${stats.rooms[1].name}，${stats.rooms[1].count} 节。`
+        : '';
+  // 分享卡的格子跟着卡片一起长：卡片占满可用高度后，27px 的号码在格子里会显得空
+  const numSize = Math.round(Math.min(40, Math.max(27, height * 0.046)));
+  const coverLabel = inProgress
+    ? `${semester.name} · 第 1–${totalWeeks} 周 · 还剩 ${remainingWeeks} 周`
+    : `${semester.name} · 第 1–${totalWeeks} 周`;
+  const coverRows: MarkerRow[] = [
+    counting
+      ? {
+          before: finished ? '这学期你上了 ' : '到现在上了 ',
+          word: `${finished ? stats.totalSessions : doneSessions} 节课`,
+        }
+      : { before: '这学期排了 ', word: `${stats.totalSessions} 节课` },
+    {
+      before: '里头有 ',
+      word: `${stats.earlyCount} 次早八`,
+      after: `，最忙一周 ${stats.busiestWeekCount} 节`,
+      mark: 'wave',
+    },
+  ];
+
   /** 第 2–6 页共用一张版式：小标题 + 大数字 + 一句话 + 这块图 */
   const slides: Slide[] = [
     {
-      label: '这学期一共',
+      // 学期没走完时这一格是「排了多少」，标签得跟着口径走
+      label: counting ? '整个学期排了' : '这学期一共',
       value: stats.totalSessions,
       unit: '节',
-      say: `平均每周 ${stats.avgPerWeek} 节，最轻的一周是第 ${stats.lightestWeek} 周，${stats.lightestWeekCount} 节。`,
+      say: `有课的 ${stats.totalWeeksWithClass} 周里，平均每周 ${stats.avgPerWeek} 节。${
+        flatWeeks
+          ? '每周课时都一样，没有哪一周更轻松。'
+          : `最轻的一周是第 ${stats.lightestWeek} 周，${stats.lightestWeekCount} 节。`
+      }`,
       extra: (
         <>
           <Bars counts={stats.weekCounts} highlight={stats.busiestWeek - 1} height={70} gap={4} />
-          <Axis left="第 1 周" right={`第 ${stats.weekCounts.length} 周`} />
+          <Axis left="第 1 周" right={`第 ${totalWeeks} 周`} />
         </>
       ),
     },
@@ -148,13 +221,14 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
       ),
     },
     {
-      label: '八点前的课',
+      // 作息表第 1 节就是 08:00（src/seed.ts），统计的正是这一节，所以叫「早八」而不是「八点前」
+      label: '早八',
       value: stats.earlyCount,
       unit: '次',
       say:
         stats.earlyCount > 0
           ? `从第 1 节开始的课都算早八。${weekdayName(earlyPeak)}最多，${stats.earlyWeekdays[earlyPeak]} 次。`
-          : '这学期的课都在八点以后，可以睡到自然醒。',
+          : '课表里没排第 1 节的课，可以睡到自然醒。',
       extra: (
         <>
           <View style={s.grid}>
@@ -165,7 +239,13 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
               />
             ))}
           </View>
-          <Text style={s.label}>一点一周，深色 = 有早八</Text>
+          <Text style={s.label}>
+            {dotsNone
+              ? '一格一周，这学期没有早八'
+              : dotsAll
+                ? '一格一周，每周都有早八'
+                : '一格一周，深色 = 有早八'}
+          </Text>
         </>
       ),
     },
@@ -173,11 +253,7 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
       label: '去得最多的教室',
       value: stats.topRoom || '还没记地点',
       small: true,
-      say: stats.topRoom
-        ? `这学期有 ${stats.topRoomCount} 节课在这里。${
-            stats.rooms[1] ? `第二多的是 ${stats.rooms[1].name}，${stats.rooms[1].count} 节。` : ''
-          }`
-        : '课表里没填教室，补上地点再来看。',
+      say: stats.topRoom ? `这学期有 ${stats.topRoomCount} 节课在这里。${roomTail}` : '课表里没填教室，补上地点再来看。',
       extra:
         stats.rooms.length > 0 ? (
           <View style={s.list}>
@@ -192,15 +268,17 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
     },
     {
       label: '最长的一口气',
-      value: stats.longestStreak,
-      unit: '节连堂',
+      // 最长连堂不到 2 节就不是连堂，写成「1 节连堂」等于自己造了个不存在的概念
+      value: hasStreak ? stats.longestStreak : '没有连堂',
+      unit: hasStreak ? '节连堂' : undefined,
+      small: !hasStreak,
       say:
-        stats.longestStreak > 1
+        hasStreak
           ? `${md(streakDay)}${weekdayName((stats.streakWeekday ?? 1) - 1)}，${streakStart?.start ?? ''} 到 ${streakEnd?.end ?? ''}，${
               streakSubjects.size > 1 ? `这口气里有 ${streakSubjects.size} 门课。` : '同一门课连上。'
             }`
           : '这学期没有连堂，最长就是单独一节。',
-      extra: (
+      extra: hasStreak ? (
         <View style={s.list}>
           {stats.streakCourses.slice(0, 6).map((name, offset) => {
             const period = stats.streakStartPeriod + offset;
@@ -212,34 +290,36 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
               </View>
             );
           })}
+          {stats.streakCourses.length > 6 ? (
+            <Text style={s.more}>等 {stats.longestStreak} 节</Text>
+          ) : null}
         </View>
-      ),
+      ) : null,
     },
   ];
 
   const renderPage = (index: number) => {
     if (index === 0) {
-      const heroH = Math.min(300, Math.max(190, Math.round(stageH * 0.42)));
+      const heroH = Math.min(290, Math.max(180, Math.round(stageH * 0.38)));
+      // 封面原图 500×281，九成像素亮度在 245 以上（雾 + 雪），有内容的只有左边那道树线。
+      // 整张 cover 进画框时，居中裁掉的恰好是树线，画框里只剩上半截白——所以放大并锚在左下角，
+      // 把树线拉回画里、把白雾推出画外：主体靠构图立起来，而不是把整张照片压暗发灰。
+      const heroW = width - PAD * 2;
+      const zoomW = Math.round(heroW * 1.7);
+      const zoomH = Math.round((zoomW * 281) / 500);
       return (
         <View style={s.center}>
           <View style={[s.hero, { height: heroH }]}>
-            <Image source={COVER} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            <Image
+              source={COVER}
+              resizeMode="cover"
+              style={{ position: 'absolute', left: 0, bottom: 0, width: zoomW, height: zoomH }}
+            />
           </View>
           <View style={s.coverBody}>
-            <Text style={s.label}>{`${semester.name} · 第 1–${semester.totalWeeks} 周`}</Text>
+            <Text style={s.label}>{coverLabel}</Text>
             <Text style={[s.coverTitle, { fontSize: Math.min(52, Math.round(width * 0.133)) }]}>这学期的你</Text>
-            <MarkerHighlight
-              rows={[
-                { before: '这学期你上了 ', word: `${stats.totalSessions} 节课` },
-                {
-                  before: '里头有 ',
-                  word: `${stats.earlyCount} 次早八`,
-                  after: `，最忙一周 ${stats.busiestWeekCount} 节`,
-                  mark: 'wave',
-                },
-              ]}
-              caption="点一下重画 · 翻完约 30 秒，最后一张能发朋友圈"
-            />
+            <MarkerHighlight rows={coverRows} caption="点一下重画 · 翻完约 30 秒，最后一张能发朋友圈" />
           </View>
         </View>
       );
@@ -248,8 +328,14 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
     if (index < PAGE_COUNT - 1) return <StatPage slide={slides[index - 1]} big={big} />;
 
     return (
-      <View style={s.center}>
-        <ShareCard stats={stats} semester={semester} width={width - PAD * 2} cardRef={cardRef} />
+      <View style={s.share}>
+        <ShareCard
+          stats={stats}
+          semester={semester}
+          width={width - PAD * 2}
+          numSize={numSize}
+          cardRef={cardRef}
+        />
         <Text style={s.hint}>
           {canShare ? '点「存为图片」发到微信，也可以截屏' : '长按卡片保存，或截图发出去'}
         </Text>
@@ -258,12 +344,19 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
   };
 
   return (
-    <Modal visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible={visible}
+      animationType="fade"
+      onRequestClose={() => {
+        handleBack();
+      }}
+      statusBarTranslucent
+    >
       <View style={s.root}>
         <Image source={BACKGROUND} style={s.bg} resizeMode="cover" />
 
         <View style={[s.topbar, { paddingTop: safeTop() }]}>
-          <Pressable focusable={false} onPress={() => (page === 0 ? onClose() : go(page - 1))} hitSlop={10} style={s.iconBtn}><Text style={s.back}>‹</Text></Pressable>
+          <Pressable focusable={false} onPress={handleBack} hitSlop={10} style={s.iconBtn}><Text style={s.back}>‹</Text></Pressable>
           <View style={{ flex: 1 }} />
           <Pressable focusable={false} onPress={() => go(page === PAGE_COUNT - 1 ? 0 : PAGE_COUNT - 1)} hitSlop={10} style={s.iconBtn}><Text style={s.skip}>{page === PAGE_COUNT - 1 ? '重看' : '跳过'}</Text></Pressable>
         </View>
@@ -277,7 +370,17 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
             pagingEnabled
             onMomentumScrollEnd={onMomentumEnd}
             renderItem={({ item }) => (
-              <View style={[s.page, { width, height: stageH || undefined }]}>{renderPage(item)}</View>
+              <View style={[s.page, { width, height: stageH || undefined }]}>
+                {/* 每页照列表高度撑满，内容比它高时自己往下滚（7 页分页和左右滑动都不受影响） */}
+                <ScrollView
+                  style={s.pageScroll}
+                  contentContainerStyle={s.pageBody}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
+                  {renderPage(item)}
+                </ScrollView>
+              </View>
             )}
           />
         </View>
@@ -333,16 +436,16 @@ function StatPage({ slide, big }: { slide: Slide; big: number }) {
   );
 }
 
-function Num({ value, label, small, cell, wide }: {
+function Num({ value, label, size, cell, wide }: {
   value: string | number;
   label: string;
-  small?: boolean;
+  size?: number;
   cell?: boolean;
   wide?: boolean;
 }) {
   return (
     <View style={cell ? [s.cell, wide && s.cellWide] : undefined}>
-      <Text style={[s.num, small && { fontSize: 27 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+      <Text style={[s.num, { fontSize: size ?? t.display }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {value}
       </Text>
       <Text style={s.meta}>{label}</Text>
@@ -364,18 +467,28 @@ function Bars({ counts, highlight, height, gap }: { counts: number[]; highlight:
   return (
     <View style={[s.bars, { height, gap }]}>
       {counts.map((count, index) => (
-        <View key={index} style={[s.bar, { height: Math.max(4, Math.round((count / max) * (height - 6))) }, index === highlight && s.barOn]} />
+        <View
+          key={index}
+          // 0 节不画柱：给个 4px 的兜底高度会让空周看着像「有一点点课」
+          style={[
+            s.bar,
+            { height: count === 0 ? 0 : Math.max(4, Math.round((count / max) * (height - 6))) },
+            index === highlight && s.barOn,
+          ]}
+        />
       ))}
     </View>
   );
 }
 
-function ShareCard({ stats, semester, width, cardRef }: {
+function ShareCard({ stats, semester, width, numSize, cardRef }: {
   stats: RecapStats;
   semester: Semester;
   width: number;
+  numSize: number;
   cardRef: CardRef;
 }) {
+  const hasStreak = stats.longestStreak > 1;
   return (
     <View ref={cardRef} collapsable={false} style={s.card}>
       <View style={s.blobWarm} />
@@ -384,48 +497,65 @@ function ShareCard({ stats, semester, width, cardRef }: {
         <Text style={s.brand}>soyo</Text>
         <Text style={s.meta}>{`${semester.name} · 第 1–${semester.totalWeeks} 周`}</Text>
       </View>
-      <Text style={[s.scTitle, { fontSize: Math.min(27, Math.round(width * 0.069)) }]}>这学期的你</Text>
+      <Text style={[s.scTitle, { fontSize: Math.min(32, Math.round(width * 0.082)) }]}>这学期的你</Text>
       <View style={s.scGrid}>
-        <Num value={stats.totalSessions} label="节课" small cell />
-        <Num value={stats.busiestWeekCount} label="最忙一周" small cell />
-        <Num value={stats.earlyCount} label="次早八" small cell />
-        <Num value={stats.topRoom || '—'} label="最常去的教室" small cell />
-        <Num value={`${stats.longestStreak} 节连堂`} label="最长的一口气" small cell wide />
+        <Num value={stats.totalSessions} label="节课" size={numSize} cell />
+        <Num value={stats.busiestWeekCount} label="最忙一周" size={numSize} cell />
+        <Num value={stats.earlyCount} label="次早八" size={numSize} cell />
+        <Num value={stats.topRoom || '—'} label="最常去的教室" size={numSize} cell />
+        <Num
+          value={hasStreak ? `${stats.longestStreak} 节连堂` : '没有连堂'}
+          label="最长的一口气"
+          size={numSize}
+          cell
+          wide
+        />
       </View>
       <Text style={s.scFoot}>soyo 课表 · 期末回顾</Text>
     </View>
   );
 }
 
+/**
+ * 回顾页的版式。
+ *
+ * 这页的字直接压在季节底图（照片 + 暖纱，亮度 0.47–0.59）上：inkFaint / inkSoft 在上面实测
+ * 只有 2.7–4.2:1，所以页级的小标题、说明句、轴标签、提示一律用 ink（≥7:1），
+ * 层级改由字号和字重去区分；落在玻璃卡里的字仍用 inkSoft / inkFaint。
+ */
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   bg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   topbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingBottom: 4 },
   iconBtn: { minWidth: 56, height: 44, alignItems: 'center', justifyContent: 'center' },
   back: { fontSize: 27, marginTop: -4, color: colors.ink },
-  skip: { fontSize: t.meta, color: colors.primaryInk },
+  skip: { fontSize: t.meta, color: colors.ink },
   stage: { flex: 1 },
   page: { paddingHorizontal: PAD },
+  pageScroll: { flex: 1 },
+  pageBody: { flexGrow: 1, paddingVertical: 6 },
   footer: { paddingHorizontal: PAD, paddingTop: 8, gap: 10 },
   dots: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 16 },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.lineStrong },
   dotOn: { width: 16, backgroundColor: colors.primary },
 
-  center: { flex: 1, justifyContent: 'center', gap: 12 },
+  center: { flexGrow: 1, justifyContent: 'center', gap: 12 },
+  // 最后一页：卡片自己撑满（flexGrow），提示只占一行，下游的空白留在这儿而不是卡片下面
+  share: { flexGrow: 1, justifyContent: 'center', gap: 10 },
   // 照片是浮在浅玻璃底上的一张卡：白描边 + 大而淡的影，和 App 里其它浮起的东西同一套
   hero: { borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: colors.glassEdge, ...shadow.card },
   coverBody: { gap: 10 },
   coverTitle: { fontSize: 52, fontWeight: '700', color: colors.ink, letterSpacing: -1 },
-  say: { fontSize: t.bodyLg, lineHeight: 24, color: colors.inkSoft },
+  say: { fontSize: t.bodyLg, lineHeight: 24, color: colors.ink },
   statsRow: { flexDirection: 'row', gap: 26, marginTop: 2, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
   num: { fontSize: 27, fontWeight: '700', color: colors.ink },
   meta: { marginTop: 2, fontSize: t.meta, color: colors.inkFaint },
 
-  stat: { flex: 1, justifyContent: 'center', gap: 10, paddingBottom: 6 },
-  label: { fontSize: 12.5, color: colors.inkFaint, letterSpacing: 0.4 },
+  stat: { flexGrow: 1, justifyContent: 'center', gap: 10, paddingBottom: 6 },
+  label: { fontSize: 12.5, color: colors.ink, letterSpacing: 0.4 },
   big: { fontWeight: '700', color: colors.ink, letterSpacing: -3 },
   bigRoom: { fontWeight: '700', color: colors.ink, letterSpacing: -1.5 },
-  unit: { fontSize: 15, fontWeight: '600', color: colors.inkSoft },
+  unit: { fontSize: 15, fontWeight: '600', color: colors.ink },
   bars: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 4 },
   bar: { flex: 1, borderRadius: 3, backgroundColor: colors.lineStrong },
   barOn: { backgroundColor: colors.primary },
@@ -436,19 +566,21 @@ const s = StyleSheet.create({
   dotCellOn: { backgroundColor: colors.primary },
 
   list: { gap: 7, marginTop: 2 },
+  more: { paddingTop: 2, fontSize: t.meta, color: colors.ink, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassEdge, ...shadow.soft },
   rowOn: { backgroundColor: colors.primarySoft },
   rowName: { fontSize: 15, fontWeight: '600', color: colors.ink },
   rowMeta: { fontSize: t.meta, color: colors.inkSoft },
 
-  // 设计稿的暖→冷渐变没有渐变库，用两团很淡的色块从角上透出来顶替
-  card: { borderRadius: radius.sheet, padding: 20, overflow: 'hidden', backgroundColor: colors.glassDeep, borderWidth: 1, borderColor: colors.glassEdge, ...shadow.float },
+  // 设计稿的暖→冷渐变没有渐变库，用两团很淡的色块从角上透出来顶替。
+  // 卡片撑满可用高度、格子跟着长（见 scGrid / cell），下游不再留一大片背景
+  card: { flexGrow: 1, borderRadius: radius.sheet, padding: 20, overflow: 'hidden', backgroundColor: colors.glassDeep, borderWidth: 1, borderColor: colors.glassEdge, ...shadow.float },
   blobWarm: { position: 'absolute', top: -80, left: -70, width: 220, height: 220, borderRadius: 110, backgroundColor: colors.primarySoft },
   blobCool: { position: 'absolute', right: -70, bottom: -110, width: 240, height: 240, borderRadius: 120, backgroundColor: colors.linkSoft },
   brand: { fontSize: t.meta, fontWeight: '700', color: colors.ink, letterSpacing: 2 },
   scTitle: { fontWeight: '700', color: colors.ink, letterSpacing: -1, marginTop: 12, marginBottom: 14 },
-  scGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cell: { flexGrow: 1, flexBasis: '45%', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.glass },
+  scGrid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'stretch', gap: 10, flexGrow: 1 },
+  cell: { flexGrow: 1, flexBasis: '45%', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.glass },
   cellWide: { flexBasis: '100%' },
   scFoot: { marginTop: 14, fontSize: t.micro, color: colors.inkFaint },
 
@@ -458,7 +590,7 @@ const s = StyleSheet.create({
   ghost: { flex: 1, height: 46, borderRadius: radius.pill, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.glassEdge, alignItems: 'center', justifyContent: 'center' },
   ghostText: { fontSize: t.bodyLg, color: colors.ink },
   next: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  nextText: { fontSize: t.meta, color: colors.inkSoft },
-  hint: { fontSize: t.meta, color: colors.inkFaint, textAlign: 'center' },
-  saveHint: { fontSize: t.micro, color: colors.primaryInk, textAlign: 'center' },
+  nextText: { fontSize: t.meta, fontWeight: '600', color: colors.ink },
+  hint: { fontSize: t.meta, color: colors.ink, textAlign: 'center' },
+  saveHint: { fontSize: t.micro, color: colors.ink, textAlign: 'center' },
 });

@@ -1,11 +1,19 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Course, Semester, Todo, Weekday } from '../types';
 import { datesOfWeek, formatRange } from '../schedule';
 import { describeLead } from '../reminders';
 import { backdropDim, colors, glassCard, glassHeader, radius, type as t } from '../theme';
 import { safeTop } from '../safeArea';
 import { WeekPager, WeekPagerHandle } from '../components/WeekPager';
+
+/**
+ * 操作提示的展示计数：它一出就是两行，老用户早就会了，只在前几次开屏给新用户看。
+ * 存取直接走 AsyncStorage —— 这里是本 App 的统一持久化层（权限引导的一次性标记也这么存）。
+ */
+const HINT_KEY = 'soyo.weekHint.v1';
+const HINT_TIMES = 3;
 
 interface Props {
   semester: Semester;
@@ -49,6 +57,40 @@ export function WeekScreen({
   const atLast = week >= semester.totalWeeks;
   /** 点周次标题弹出的周次网格：只能 ±1 的时候，跳到第 12 周要点 11 次 */
   const [pickerOpen, setPickerOpen] = useState(false);
+  /**
+   * 操作提示：前几次开屏露一下，也能点右边的 × 永久收起。
+   * 常驻会白白占掉课表上方两行的位置，看得懂的人只会觉得碍事。
+   */
+  const [hintVisible, setHintVisible] = useState(false);
+  /** 一次会话只记一次数：课表从空到有课会重新触发下面的 effect，别连着加几次 */
+  const hintCounted = useRef(false);
+
+  useEffect(() => {
+    // 课表空着时提示本来就不显示，这时候计数会把次数白白用掉
+    if (courses.length === 0 || hintCounted.current) return;
+    hintCounted.current = true;
+    let alive = true;
+    AsyncStorage.getItem(HINT_KEY)
+      .then((raw) => {
+        const seen = Number.parseInt(raw ?? '0', 10) || 0;
+        if (!alive || seen >= HINT_TIMES) return;
+        setHintVisible(true);
+        // 计数写失败只影响下次是否还提示，这次照常显示
+        AsyncStorage.setItem(HINT_KEY, String(seen + 1)).catch(() => {});
+      })
+      .catch(() => {
+        // 读不出来就当作已经看过：宁可少提示一次，也别每次开屏都冒出来
+      });
+    return () => {
+      alive = false;
+    };
+  }, [courses.length]);
+
+  /** 点 × 收起并记成已看满：之后不再出现 */
+  const dismissHint = () => {
+    setHintVisible(false);
+    AsyncStorage.setItem(HINT_KEY, String(HINT_TIMES)).catch(() => {});
+  };
 
   // 箭头和滑动走同一条路：都交给 pager 做跟手/收尾动画，到头时给一次回弹
   const goPrev = () => pager.current?.goPrev();
@@ -148,8 +190,19 @@ export function WeekScreen({
           useNativeDriver: false,
         })}
       >
-        {courses.length > 0 ? (
-          <Text style={styles.hint}>课块直接显示教室与老师 · 长按编辑 · 点空格新增 · 左右滑动换周</Text>
+        {courses.length > 0 && hintVisible ? (
+          <View style={styles.hintRow}>
+            <Text style={styles.hint}>课块直接显示教室与老师 · 长按编辑 · 点空格新增 · 左右滑动换周</Text>
+            <Pressable
+              onPress={dismissHint}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="关闭操作提示"
+              style={styles.hintClose}
+            >
+              <Text style={styles.hintCloseText}>×</Text>
+            </Pressable>
+          </View>
         ) : null}
 
         {reminderEnabled ? (
@@ -193,6 +246,8 @@ export function WeekScreen({
         visible={pickerOpen}
         transparent
         animationType="fade"
+        // Android edge-to-edge：不加这个，状态栏那条会在弹层顶上露出一道白
+        statusBarTranslucent
         onRequestClose={() => setPickerOpen(false)}
       >
         <View style={styles.pickerRoot}>
@@ -200,7 +255,7 @@ export function WeekScreen({
           <View style={styles.pickerCard}>
             <Text style={styles.pickerTitle}>跳到第几周</Text>
             <Text style={styles.pickerSub}>
-              共 {semester.totalWeeks} 周 · 浅底是本周
+              共 {semester.totalWeeks} 周 · 实色是正在看的周，浅底是本周
             </Text>
             <ScrollView
               contentContainerStyle={styles.pickerGrid}
@@ -272,7 +327,20 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   textBtnHit: { paddingVertical: 8, paddingLeft: 14 },
   textBtn: { fontSize: t.meta, fontWeight: '600', color: colors.link },
-  addBtn: { fontSize: t.meta, fontWeight: '700', color: colors.primaryInk },
+  /**
+   * 唯一的主行动：给实色底而不是纯文字。
+   * 抬头薄纱没滚动时是全透的，字直接压在柔光照片上，赭红当字只有 3.36:1；
+   * 垫上 primary 实色底、字反白后 4.7:1，底色再花也不影响读。
+   */
+  addBtn: {
+    fontSize: t.meta,
+    fontWeight: '700',
+    color: colors.onPrimary,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
   weekBlock: { paddingHorizontal: 16, marginTop: 6 },
   weekLine: { flexDirection: 'row', alignItems: 'center' },
   arrowHit: {
@@ -332,13 +400,16 @@ const styles = StyleSheet.create({
   },
   reminderText: { flex: 1, fontSize: t.meta, color: colors.inkSoft },
   reminderChevron: { fontSize: 16, color: colors.inkFaint, marginLeft: 6 },
-  hint: {
+  hintRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     marginTop: 10,
-    paddingHorizontal: 16,
-    fontSize: t.micro,
-    lineHeight: 16,
-    color: colors.inkFaint,
+    paddingLeft: 16,
+    paddingRight: 6,
   },
+  hint: { flex: 1, fontSize: t.micro, lineHeight: 16, color: colors.inkFaint },
+  hintClose: { paddingHorizontal: 8, paddingVertical: 1 },
+  hintCloseText: { fontSize: t.meta, lineHeight: 16, color: colors.inkFaint },
   empty: {
     marginTop: 12,
     marginHorizontal: 16,

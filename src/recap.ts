@@ -13,11 +13,15 @@
  * - 早八 = 从第 1 节开始的那一次课。
  * - 最忙的一周 = 周课时最多的一周，并列取靠前的那一周。
  * - 最常去的教室按「去过几节课」排，和总课时同一个单位；地点取 shortRoom()，没填地点的课不计。
- * - 连堂 = 同一个（周, 星期几）里节次首尾相接的最长一段，长度按节数算；
- *   两门课只要节次接得上（1-2 节接 3-4 节）也算一段。
+ * - 连堂 = 同一个（周, 星期几）里节次首尾相接、且相邻两节的时间间隔不超过 30 分钟的最长一段，
+ *   长度按节数算；两门课只要节次接得上（1-2 节接 3-4 节）也算一段。
+ *   时间这一条是必须的：作息表里 4→5 节隔着午休（11:50–14:00），只看节次相邻的话，
+ *   周一 1–8 节会被算成「一口气 8 节」，而实际中间断了两小时。
+ * - 平均每周课时按「有课的周数」除，和「最轻的一周」用同一个分母；
+ *   拿总周数（含没课的空周）去摊，平均会被空周稀释，两句话并读就对不上。
  */
-import { Course, Semester, Weekday } from './types';
-import { coursesInWeek } from './schedule';
+import { Course, PeriodSlot, Semester, Weekday } from './types';
+import { coursesInWeek, periodSlot } from './schedule';
 import { shortRoom } from './courseText';
 
 export interface RoomStat {
@@ -26,6 +30,7 @@ export interface RoomStat {
 }
 
 export interface RecapStats {
+  /** 整学期的计划课时（第 1..总周数 内所有周）；学期没结束时它是「排了多少」而不是「已经上了多少」 */
   totalSessions: number;
   /** 1 起；一节课都没有时是 0 */
   busiestWeek: number;
@@ -36,7 +41,7 @@ export interface RecapStats {
   /** 没有一门课填了地点时是空串 */
   topRoom: string;
   topRoomCount: number;
-  /** 连续节数；一节课都没有时是 0 */
+  /** 连续节数（相邻两节时间间隔超过 30 分钟就断开）；一节课都没有时是 0 */
   longestStreak: number;
   streakWeekday: Weekday | null;
   totalWeeksWithClass: number;
@@ -49,7 +54,7 @@ export interface RecapStats {
   earlyWeekdays: number[];
   /** 去过最多的几个教室，最多三个 */
   rooms: RoomStat[];
-  /** 平均每周课时，四舍五入到整数 */
+  /** 平均每周课时：分母是有课的周数（和 lightestWeek 同一口径），四舍五入到整数 */
   avgPerWeek: number;
   /** 有课的那几周里最轻的一周；一节课都没有时是 0 */
   lightestWeek: number;
@@ -71,6 +76,44 @@ interface Slice {
 
 /** 把（周, 星期几）压成一个可直接排序的整数：周在前、星期几在后 */
 const DAY_STRIDE = 8;
+
+/**
+ * 连堂里相邻两节之间允许的最大空档（分钟）。
+ *
+ * 课间 10 分钟、大节之间 30 分钟都还算「一口气」；4→5 节隔的是午休
+ * （11:50–14:00，130 分钟），超过这条线就断开。
+ */
+const MAX_STREAK_GAP_MIN = 30;
+
+/** 'HH:mm' → 当天第几分钟；缺字段或格式不对给 null，调用方按「接得上」处理 */
+function minutesOf(hhmm?: string): number | null {
+  if (!hhmm) return null;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** 第 prev 节下课到第 next 节上课之间隔几分钟；作息表里查不到就返回 null */
+function gapBetween(periods: PeriodSlot[], prev: number, next: number): number | null {
+  const end = minutesOf(periodSlot(periods, prev)?.end);
+  const start = minutesOf(periodSlot(periods, next)?.start);
+  if (end === null || start === null) return null;
+  return start - end;
+}
+
+/**
+ * 两段是不是接得上。
+ *
+ * 重叠的课块天然算连上；中间空了一节就断开；只有节次紧邻时才去查作息表里的时间——
+ * 光看节次号会把「1–2 节吃完午饭再接 5–6 节」也算成连堂。
+ * 作息表缺这两节的时间时保守地算接得上：宁可少断开一次，也别把老数据凭空拆散。
+ */
+function connects(periods: PeriodSlot[], prev: number, next: number): boolean {
+  if (next <= prev) return true;
+  if (next > prev + 1) return false;
+  const gap = gapBetween(periods, prev, next);
+  return gap === null || gap <= MAX_STREAK_GAP_MIN;
+}
 
 export function hasRecap(stats: RecapStats): boolean {
   return stats.totalSessions > 0;
@@ -158,43 +201,48 @@ export function buildRecap(semester: Semester, courses: Course[]): RecapStats {
   let streakWeek = 0;
   let streakStartPeriod = 0;
   let streakEndPeriod = 0;
+  let streakCourses: string[] = [];
 
   // 键是「周 × 8 + 星期几」，直接排出来就是时间顺序，并列时自然取靠前的一天
   for (const key of [...daySlices.keys()].sort((a, b) => a - b)) {
-    const slices = [...(daySlices.get(key) ?? [])].sort((a, b) => a.start - b.start);
+    const slices = daySlices.get(key) ?? [];
     if (slices.length === 0) continue;
-    // 后一节紧接着前一节（或干脆重叠）就算一段，节次之间留空档就断开
-    let runStart = slices[0].start;
-    let runEnd = slices[0].end;
-    const keep = () => {
-      const length = runEnd - runStart + 1;
+    // 按「每一节有没有课」找连堂，而不是按课块首尾：
+    // 一个课块自己也可能横跨午休（比如 1–8 节），按首尾算会把午休也算进一口气里。
+    // 上限取作息表长度和课块最远一节的较大者，作息表比课还短时仍按课块算。
+    const limit = slices.reduce((max, slice) => Math.max(max, slice.end), periodTotal);
+    const names: string[] = Array.from({ length: limit }, () => '');
+    for (const slice of slices) {
+      for (let p = Math.max(1, slice.start); p <= Math.min(slice.end, limit); p += 1) {
+        if (!names[p - 1]) names[p - 1] = slice.name;
+      }
+    }
+    const keep = (start: number, end: number) => {
+      const length = end - start + 1;
       if (length <= longestStreak) return;
       longestStreak = length;
       streakWeek = Math.floor(key / DAY_STRIDE);
       streakWeekday = (key % DAY_STRIDE) as Weekday;
-      streakStartPeriod = runStart;
-      streakEndPeriod = runEnd;
+      streakStartPeriod = start;
+      streakEndPeriod = end;
+      streakCourses = names.slice(start - 1, end);
     };
-    for (let i = 1; i < slices.length; i += 1) {
-      const slice = slices[i];
-      if (slice.start <= runEnd + 1) {
-        runEnd = Math.max(runEnd, slice.end);
-      } else {
-        keep();
-        runStart = slice.start;
-        runEnd = slice.end;
+
+    // 中间空一节、或者紧邻的两节之间空档太长（午休 130 分钟）都在这里断开
+    let runStart = 0;
+    for (let p = 1; p <= limit; p += 1) {
+      if (!names[p - 1]) {
+        if (runStart > 0) keep(runStart, p - 1);
+        runStart = 0;
+        continue;
+      }
+      if (runStart === 0) runStart = p;
+      else if (!connects(semester.periods, p - 1, p)) {
+        keep(runStart, p - 1);
+        runStart = p;
       }
     }
-    keep();
-  }
-
-  const streakCourses: string[] = [];
-  if (longestStreak > 0) {
-    const slices = daySlices.get(streakWeek * DAY_STRIDE + (streakWeekday ?? 0)) ?? [];
-    for (let p = streakStartPeriod; p <= streakEndPeriod; p += 1) {
-      const hit = slices.find((slice) => slice.start <= p && p <= slice.end);
-      streakCourses.push(hit ? hit.name : '');
-    }
+    if (runStart > 0) keep(runStart, limit);
   }
 
   return {
@@ -213,7 +261,8 @@ export function buildRecap(semester: Semester, courses: Course[]): RecapStats {
     earlyWeeks: [...earlyWeekSet].sort((a, b) => a - b),
     earlyWeekdays,
     rooms,
-    avgPerWeek: totalWeeks > 0 ? Math.round(totalSessions / totalWeeks) : 0,
+    // 分母用有课的周数：和「最轻的一周」同一口径，空周不把平均摊薄
+    avgPerWeek: totalWeeksWithClass > 0 ? Math.round(totalSessions / totalWeeksWithClass) : 0,
     lightestWeek,
     lightestWeekCount,
     streakWeek,

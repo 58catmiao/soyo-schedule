@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppData, Course, WEEKDAY_LABELS, Weekday } from './src/types';
 import { addDays, dateOf, parseISODate, toISODate, weekOfDate } from './src/schedule';
 import { makeInitialSemester } from './src/seed';
@@ -14,7 +15,7 @@ import {
   openBatteryOptimizationSettings,
 } from './src/permissions';
 import { describeDate } from './src/todos';
-import { colors } from './src/theme';
+import { colors, radius, type as t } from './src/theme';
 import { AddCourseSheet } from './src/components/AddCourseSheet';
 import { AddTodoSheet } from './src/components/AddTodoSheet';
 import { CourseDetailSheet } from './src/components/CourseDetailSheet';
@@ -57,6 +58,37 @@ function clampWeek(week: number, totalWeeks: number): number {
   return Math.min(Math.max(1, totalWeeks), Math.max(1, week));
 }
 
+/** 底部一次性提示：一句话 + 可选的一个动作（目前只有「撤销」） */
+type Notice = { text: string; actionLabel?: string; onAction?: () => void };
+
+/** 提示条停多久：够看清、够点回来，又不至于一直挡在标签栏上方 */
+const NOTICE_MS = 6000;
+
+/**
+ * 「期末自动弹回顾」做过没有。
+ *
+ * 存法照 storage.ts / reminderPrefs.ts 的约定（独立 key + 自己吞异常）：
+ * 这个标记丢了最多下次期末再弹一次，跟课表本身的重要性不是一回事，
+ * 所以没往 storage.ts 里塞。
+ */
+const RECAP_AUTO_KEY = 'soyo.recap.auto.v1';
+
+async function loadRecapAutoShown(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(RECAP_AUTO_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function markRecapAutoShown(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(RECAP_AUTO_KEY, '1');
+  } catch {
+    // 存不下就算了：最坏只是下次期末再弹一次，不该因为这个挡住回顾页
+  }
+}
+
 export default function App() {
   const bottomPad = safeBottom();
   const [data, setData] = useState<AppData | null>(null);
@@ -87,6 +119,15 @@ export default function App() {
   const [weather, setWeather] = useState<Weather | null>(null);
   /** 走表用的「现在」：顶端提醒卡靠它算还有几分钟上课，每 30 秒刷一次 */
   const [clock, setClock] = useState<Date>(() => new Date());
+  /**
+   * 底部一次性提示：空课表点回顾、网页端开提醒、清空 / 导入后的撤销都走它。
+   * 一套东西、一个位置，比每处各造一条 toast 好认，也不会跟 SaveFailedBanner 抢地方。
+   */
+  const [notice, setNotice] = useState<Notice | null>(null);
+  /** 提示条的自动收起定时器：换新提示前要清掉旧的，否则新的会被旧的提前收走 */
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 期末自动弹回顾只判一次；课表还空着时先不判，等导入后再看 */
+  const [recapAutoChecked, setRecapAutoChecked] = useState(false);
   /** 学期回顾：设置页里常驻的入口，期末那几周也会自动浮出来一次 */
   const [recapVisible, setRecapVisible] = useState(() => demoRequested() && demoFlag('recap'));
   const [sponsorVisible, setSponsorVisible] = useState(() => demoRequested() && demoFlag('sponsor'));
@@ -101,6 +142,32 @@ export default function App() {
     markDirty();
     setData((prev) => (prev ? updater(prev) : prev));
   }, [markDirty]);
+
+  /**
+   * 弹一条底部提示，到点自己收掉。
+   * 撤销性质的操作（清空全部课程、网页导入整份覆盖）都是落盘即生效，
+   * 没有这条 6 秒的后悔药，手滑一次就找不回来了。
+   */
+  const showNotice = useCallback((next: Notice) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice(next);
+    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
+  }, []);
+
+  /** 主动关掉提示（点了撤销就别再让它挂在那儿倒计时） */
+  const dismissNotice = useCallback(() => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = null;
+    setNotice(null);
+  }, []);
+
+  // 卸载时把定时器带走：否则 6 秒后的 setNotice 打在已经没了的树上
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    []
+  );
 
   const {
     permission,
@@ -166,6 +233,42 @@ export default function App() {
   }, [data]);
 
   /**
+   * 期末那几周自动把回顾浮出来一次。
+   *
+   * 上面「期末那几周也会自动浮出来一次」的注释以前只是承诺、代码里没有实现，
+   * 于是不主动点设置页的人永远看不到学期总结。这里补上：学期最后两周内、
+   * 且本地没标记过，就弹一次，标记落盘后不再打扰。
+   * 课表还空着时不写标记 —— 等用户导入课表后再判一次，别把唯一一次机会烧在空课表上。
+   */
+  useEffect(() => {
+    if (!data || recapAutoChecked) return;
+    const totalWeeks = data.semester.totalWeeks;
+    const nowWeek = weekOfDate(new Date(), data.semester);
+    if (nowWeek < 1 || nowWeek > totalWeeks) {
+      // 开学前 / 学期结束后都不是「期末那几周」，这次打开就不用再等
+      setRecapAutoChecked(true);
+      return;
+    }
+    if (nowWeek <= totalWeeks - 2) return;
+
+    let cancelled = false;
+    void (async () => {
+      if (await loadRecapAutoShown()) {
+        if (!cancelled) setRecapAutoChecked(true);
+        return;
+      }
+      if (!hasRecap(buildRecap(data.semester, data.courses))) return;
+      await markRecapAutoShown();
+      if (cancelled) return;
+      setRecapAutoChecked(true);
+      setRecapVisible(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data, recapAutoChecked]);
+
+  /**
    * 安卓返回键：不在课表页时先回课表，再按一次才退出。
    * 以前没有任何监听，在设置页按返回会直接退 App，用户会以为自己点错了。
    * 各个弹层自己处理返回（Modal 的 onRequestClose），这里只管页签。
@@ -216,6 +319,12 @@ export default function App() {
     const next = { ...prefs, enabled };
     setPrefs(next);
     void savePrefs(next);
+    // 网页预览没有通知通道（permission 会停在 'unsupported'）：开关照样存，
+    // 但得在按下的这一刻说清「这里不会真的响」。否则旁边那个能调的旋钮
+    // 和一句「已开启」就是在骗人 —— 网页端做到的只有排期预览，通知发不出去。
+    if (enabled && permission === 'unsupported') {
+      showNotice({ text: '网页预览收不到系统通知；装到手机上这个开关才会真的提醒你' });
+    }
   };
 
   const handleLeadChange = (minutes: number) => {
@@ -253,9 +362,16 @@ export default function App() {
   /** 底图跟着日期和学期周次自己换，用户不用选 */
   const skin = skinFor(clock, semester);
 
-  /** 空课表不弹回顾：一屏接一屏的空白没人想翻 */
+  /**
+   * 空课表不弹回顾：一屏接一屏的空白没人想翻。
+   * 但入口不能点了没反应 —— 设置页那行照样可点，那就当场说清为什么没开，
+   * 同时把 `recapDisabled` 传给设置页，让它在空课表时把这一行置灰。
+   */
   const openRecap = () => {
-    if (!hasRecap(buildRecap(semester, courses))) return;
+    if (!hasRecap(buildRecap(semester, courses))) {
+      showNotice({ text: '课表还是空的，导入或添加课程后才有学期回顾' });
+      return;
+    }
     setRecapVisible(true);
   };
 
@@ -316,17 +432,77 @@ export default function App() {
     setDetail(null);
   };
 
+  /**
+   * 撤销：把快照原样写回，并让当前周别越界。
+   * 只回滚学期与课程 —— 清空课表和网页导入都不碰待办，
+   * 把待办也塞进快照，反而会冲掉「清空之后刚加的那条」。
+   */
+  const restoreCourses = (snapshot: Pick<AppData, 'semester' | 'courses'>) => {
+    commit((prev) => ({ ...prev, semester: snapshot.semester, courses: snapshot.courses }));
+    invalidateSchedule();
+    setWeek((w) => clampWeek(w, snapshot.semester.totalWeeks));
+  };
+
+  /**
+   * 清空全部课程是落盘即生效的破坏性操作（设置页那个「再点一次」只防手滑），
+   * 所以必须留一条能点回来的路：快照 + 6 秒撤销。
+   */
   const handleClearCourses = () => {
+    if (!courses.length) {
+      // 本来就是空的：别弹一条「已清空 0 门」的假撤销
+      showNotice({ text: '课表现在就是空的' });
+      return;
+    }
+    const snapshot = { semester, courses };
     commit((prev) => ({ ...prev, courses: [] }));
     invalidateSchedule();
+    showNotice({
+      text: `已清空 ${courses.length} 门课程`,
+      actionLabel: '撤销',
+      onAction: () => restoreCourses(snapshot),
+    });
   };
 
   const handleImported = (nextSemester: AppData['semester'], nextCourses: Course[]) => {
-    commit(() => ({ semester: nextSemester, courses: nextCourses }));
+    // 网页导入是整份替换，落盘即生效、没有确认那一步：先收一份导入前的课表，
+    // 走同一条撤销提示条，6 秒内点「撤销导入」就能回到原来那份。
+    const snapshot = { semester, courses };
+    // 顺手把待办保住：导入只带了学期和课程，原来的写法会连待办一起丢
+    commit((prev) => ({ ...prev, semester: nextSemester, courses: nextCourses }));
     setWeek(clampWeek(weekOfDate(new Date(), nextSemester), nextSemester.totalWeeks));
     setWebImportVisible(false);
     // 课表整个换了，通知要重排
     invalidateSchedule();
+    showNotice({
+      text: `已导入 ${nextCourses.length} 门课程，覆盖了原来的 ${courses.length} 门`,
+      actionLabel: '撤销导入',
+      onAction: () => restoreCourses(snapshot),
+    });
+  };
+
+  /**
+   * 清理已完成的待办。
+   *
+   * 待办页那边要点两次才触发（它自己防手滑），但删掉同样找不回来，
+   * 所以照样挂到同一条 6 秒撤销上 —— 删和撤销走同一条路，用户不用记两套。
+   */
+  const handleClearDone = () => {
+    const cleared = (data.todos ?? []).filter((todo) => todo.done);
+    if (!cleared.length) return;
+    commit((prev) => ({ ...prev, todos: (prev.todos ?? []).filter((todo) => !todo.done) }));
+    showNotice({
+      text: `已清理 ${cleared.length} 条已完成的待办`,
+      actionLabel: '撤销',
+      onAction: () => {
+        commit((prev) => {
+          // 只补回被清掉的那几条：期间新加 / 新改的待办按 id 去重后原样留着
+          const kept = (prev.todos ?? []).filter(
+            (todo) => !cleared.some((gone) => gone.id === todo.id)
+          );
+          return { ...prev, todos: [...kept, ...cleared] };
+        });
+      },
+    });
   };
 
   const handleShiftStart = (days: number) => {
@@ -358,7 +534,20 @@ export default function App() {
       <StatusBar style="dark" />
 
       <View style={styles.content}>
-        {tab === 'week' ? (
+        {/*
+          三个页签常驻挂载，只切显隐。
+          以前是 `tab === 'x' ? <X/> : null`：切到设置再回来，课表滚到哪、待办翻到哪天全丢了。
+          这里用绝对定位叠在一起 + opacity / pointerEvents 开关，而不是 display:none ——
+          后者会把滚动容器塌成 0 高，网页端回来时滚动位置也一起没了。
+          三页自身都没有常驻定时器，也不在挂载后发网络请求（设置页只是读一次导入日志），
+          所以挂着的代价只是多一份渲染，不会有后台任务在隐藏页上偷偷跑。
+        */}
+        <View
+          style={[styles.page, tab !== 'week' && styles.pageHidden]}
+          pointerEvents={tab === 'week' ? 'auto' : 'none'}
+          accessibilityElementsHidden={tab !== 'week'}
+          importantForAccessibility={tab === 'week' ? 'auto' : 'no-hide-descendants'}
+        >
           <WeekScreen
             semester={semester}
             courses={courses}
@@ -380,19 +569,31 @@ export default function App() {
             onOpenSettings={() => setTab('settings')}
             onAddCourse={openAddCourse}
           />
-        ) : null}
+        </View>
 
-        {tab === 'todos' ? (
+        <View
+          style={[styles.page, tab !== 'todos' && styles.pageHidden]}
+          pointerEvents={tab === 'todos' ? 'auto' : 'none'}
+          accessibilityElementsHidden={tab !== 'todos'}
+          importantForAccessibility={tab === 'todos' ? 'auto' : 'no-hide-descendants'}
+        >
           <TodosScreen
             todos={data.todos ?? []}
             today={toISODate(new Date())}
             onCreate={() => openNewTodo()}
             onOpenTodo={openTodo}
             onToggleTodo={toggleTodo}
+            // 「清理已完成」也走同一条撤销，见 handleClearDone
+            onClearDone={handleClearDone}
           />
-        ) : null}
+        </View>
 
-        {tab === 'settings' ? (
+        <View
+          style={[styles.page, tab !== 'settings' && styles.pageHidden]}
+          pointerEvents={tab === 'settings' ? 'auto' : 'none'}
+          accessibilityElementsHidden={tab !== 'settings'}
+          importantForAccessibility={tab === 'settings' ? 'auto' : 'no-hide-descendants'}
+        >
           <SettingsScreen
             semester={semester}
             courseCount={courses.length}
@@ -410,6 +611,8 @@ export default function App() {
             onOpenPermissionGuide={() => setPermissionSheetVisible(true)}
             onOpenImport={() => setWebImportVisible(true)}
             onOpenRecap={openRecap}
+            // 空课表时设置页把「学期回顾」置灰；点进来也只会得到一条说明，见 openRecap
+            recapDisabled={courses.length === 0}
             onOpenSponsor={() => setSponsorVisible(true)}
             onPinWidget={() => {
               void handlePinWidget();
@@ -432,10 +635,32 @@ export default function App() {
             }}
             onCancelInstall={cancelInstall}
           />
-        ) : null}
+        </View>
       </View>
 
       {saveFailed ? <SaveFailedBanner onRetry={retrySave} /> : null}
+
+      {/* 一次性提示条：撤销清空 / 撤销导入、空课表点回顾、网页端打开提醒的说明都落在这里 */}
+      {notice ? (
+        <View style={styles.notice}>
+          <Text style={styles.noticeText}>{notice.text}</Text>
+          {notice.actionLabel && notice.onAction ? (
+            <Pressable
+              onPress={() => {
+                const run = notice.onAction;
+                dismissNotice();
+                run?.();
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={notice.actionLabel}
+              style={({ pressed }) => [styles.noticeActionHit, pressed && styles.pressed]}
+            >
+              <Text style={styles.noticeAction}>{notice.actionLabel}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={[styles.tabHolder, { paddingBottom: bottomPad + 10 }]}>
         <TabBar value={tab} onChange={setTab} />
@@ -532,6 +757,30 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   glow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   content: { flex: 1 },
+  /** 页签容器：三页叠在同一块区域上，靠 pageHidden 切显隐（见上面那段注释） */
+  page: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  pageHidden: { opacity: 0 },
+  /**
+   * 一次性提示条：骨架跟 SaveFailedBanner 完全一致（同样的内距、圆角、细描边），
+   * 只是语气是中性的 —— 撤销不是出错，别用 danger 那套红。
+   */
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 14,
+    marginBottom: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.lineStrong,
+    backgroundColor: colors.surface,
+  },
+  noticeText: { flex: 1, fontSize: t.meta, lineHeight: 17, color: colors.ink },
+  noticeActionHit: { paddingHorizontal: 8, paddingVertical: 4 },
+  noticeAction: { fontSize: t.meta + 0.5, fontWeight: '700', color: colors.primaryInk },
+  pressed: { opacity: 0.7 },
   /** 标签栏浮在柔光底上：玻璃底、白描边、大而淡的影；它不盖住正文 */
   tabHolder: {
     paddingHorizontal: 14,

@@ -3,7 +3,14 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import { Course, Semester, Todo, WEEKDAY_LABELS, WEEKDAYS, Weekday } from '../types';
 import { coursesInWeek, datesOfWeek, toISODate } from '../schedule';
 import { pendingCountOn } from '../todos';
-import { planBlockText } from '../courseText';
+import {
+  fitName,
+  META_LINE,
+  NAME_LINE,
+  NAME_TRACK,
+  NAME_TRACK_NARROW,
+  planBlockText,
+} from '../courseText';
 import { colors, glassCard, radius, type as t } from '../theme';
 
 const LABEL_W = 16;
@@ -34,7 +41,8 @@ export function TimetableGrid({
   todos,
   onPressBlank,
 }: Props) {
-  const { width: windowWidth } = useWindowDimensions();
+  // fontScale 一起取：系统字号调大后一行能塞下的字会变少，裁剪得按实际字号算
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   // 用实际量到的容器宽度，而不是窗口宽度：Web 上有滚动条会吃掉十几像素，
   // 用窗口宽度算列宽会让最右一列被裁掉。量到之前先拿窗口宽度顶一下。
   const [measured, setMeasured] = useState(0);
@@ -170,6 +178,8 @@ export function TimetableGrid({
             const width = lanes > 1 ? Math.max(12, colW - 1) : inner;
             // 半格宽的课块放不下地点和老师，硬塞只会变成「材-4…」，干脆只留课名
             const narrow = lanes > 1;
+            // 文字真正能用的宽度：扣掉左右描边（各 1）和左右内边距（窄块是 0）
+            const contentW = Math.max(0, width - 2 - (narrow ? 0 : 6));
             const periodsText =
               course.periodStart === course.periodEnd
                 ? `第 ${course.periodStart} 节`
@@ -180,6 +190,19 @@ export function TimetableGrid({
               cellH: CELL_H,
               location: course.location,
               teacher: course.teacher,
+              width: contentW,
+              fontSize: t.micro,
+              scale: fontScale || 1,
+              narrow,
+            });
+            // 课名按块宽预先裁好，别让 numberOfLines 自己折出「理」「球）」这种孤字末行
+            const name = fitName({
+              name: course.name,
+              width: contentW,
+              lines: text.nameLines,
+              fontSize: t.micro,
+              letterSpacing: narrow ? NAME_TRACK_NARROW : NAME_TRACK,
+              scale: fontScale || 1,
             });
             return (
               <Pressable
@@ -207,15 +230,15 @@ export function TimetableGrid({
                   numberOfLines={text.nameLines}
                   style={[styles.blockName, narrow && styles.blockNameNarrow]}
                 >
-                  {course.name}
+                  {name}
                 </Text>
                 {!narrow && text.room ? (
-                  <Text numberOfLines={1} style={styles.blockMeta}>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.blockMeta}>
                     {text.room}
                   </Text>
                 ) : null}
                 {!narrow && text.teacher ? (
-                  <Text numberOfLines={1} style={styles.blockMeta}>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={styles.blockMeta}>
                     {text.teacher}
                   </Text>
                 ) : null}
@@ -255,11 +278,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   headerLabelText: {
-    fontSize: 10,
+    fontSize: t.micro,
     color: colors.inkFaint,
   },
   headerWeekday: {
-    fontSize: 11,
+    fontSize: t.micro,
     color: colors.inkSoft,
   },
   headerDate: {
@@ -305,8 +328,9 @@ const styles = StyleSheet.create({
     // 列宽只有五十来像素，左右内边距必须抠着给：省下来的每一点都是课程名的字宽
     paddingLeft: 3,
     paddingRight: 3,
-    paddingTop: 3,
-    paddingBottom: 3,
+    // 上下只留 2：56 高的课块扣掉描边后正好 50 = 2 行课名 + 2 行地点老师（各 12.5）排满
+    paddingTop: 2,
+    paddingBottom: 2,
     overflow: 'hidden',
   },
   blockPressed: { opacity: 0.72 },
@@ -319,22 +343,22 @@ const styles = StyleSheet.create({
     paddingRight: 0,
     borderRadius: 6,
   },
-  /** 半格宽的课名再小半号：24px 的格子里刚好塞下两个汉字，不再一字一行 */
+  /** 半格宽的课名：字号已到 11 的下限，靠收字距让 24px 的格子塞下两个汉字、不再一字一行 */
   blockNameNarrow: {
-    fontSize: 10,
-    letterSpacing: -0.4,
+    fontSize: t.micro,
+    letterSpacing: NAME_TRACK_NARROW,
   },
-  /** 行高写死：courseText.planBlockText 是按这两个数算行数的，改一个就得改另一个 */
+  /** 字号行高都从 courseText 取：planBlockText 按这两个数算行数，改一个就得改另一个 */
   blockName: {
-    fontSize: 10.5,
-    lineHeight: 12.2,
+    fontSize: t.micro,
+    lineHeight: NAME_LINE,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: NAME_TRACK,
     color: colors.ink,
   },
   blockMeta: {
-    fontSize: 10.5,
-    lineHeight: 12,
+    fontSize: t.micro,
+    lineHeight: META_LINE,
     fontWeight: '500',
     color: '#3E4A57',
   },

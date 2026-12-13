@@ -48,7 +48,14 @@ export function PermissionSheet({
   const allReady = notify.tone !== 'warn' && alarm.tone !== 'warn';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      // 安卓 edge-to-edge 下不加这一项，状态栏那条会亮着，和压暗层对不上
+      statusBarTranslucent
+    >
       <View style={styles.fill}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
@@ -56,7 +63,19 @@ export function PermissionSheet({
             <View style={styles.handle} />
           </View>
           <View style={styles.header}>
-            <Text style={styles.title}>{allReady ? '权限已齐全' : '补齐权限'}</Text>
+            <View style={styles.headerRow}>
+              <Text style={styles.title}>{allReady ? '权限已齐全' : '补齐权限'}</Text>
+              {/* 关闭统一放右上角：和「添加待办 / 课程详情」同一个位置，拇指也够得到 */}
+              <Pressable
+                onPress={onClose}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="关闭权限面板"
+                style={({ pressed }) => [styles.closeHit, pressed && styles.pressed]}
+              >
+                <Text style={styles.closeText}>关闭</Text>
+              </Pressable>
+            </View>
             <Text style={styles.subtitle}>
               {allReady
                 ? '如需更稳，可将电池优化设为「不限制」。'
@@ -144,13 +163,6 @@ export function PermissionSheet({
                 </Pressable>
               </View>
             </View>
-
-            <Pressable
-              onPress={onClose}
-              style={({ pressed }) => [styles.doneBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.doneText}>{allReady ? '完成' : '知道了'}</Text>
-            </Pressable>
           </ScrollView>
         </Animated.View>
       </View>
@@ -178,6 +190,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   header: { paddingHorizontal: 20, paddingBottom: 4 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  closeHit: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  closeText: { fontSize: t.body, color: colors.inkSoft, fontWeight: '600' },
   title: { fontSize: t.title, fontWeight: '700', color: colors.ink },
   subtitle: { fontSize: t.meta, color: colors.inkSoft, marginTop: 7, lineHeight: 19 },
   body: { paddingHorizontal: 16, paddingBottom: 26, paddingTop: 8 },
@@ -200,7 +215,8 @@ const styles = StyleSheet.create({
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   primaryBtn: {
     flex: 1,
-    height: 40,
+    // 40 差一点点压不到 44dp：整颗按钮抬到 44
+    minHeight: 44,
     borderRadius: 12,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -209,7 +225,7 @@ const styles = StyleSheet.create({
   primaryText: { fontSize: t.meta, fontWeight: '600', color: colors.onPrimary },
   ghostBtn: {
     flex: 1,
-    height: 40,
+    minHeight: 44,
     borderRadius: 12,
     backgroundColor: colors.glass,
     borderWidth: StyleSheet.hairlineWidth,
@@ -218,16 +234,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   ghostText: { fontSize: t.meta, color: colors.ink, fontWeight: '600' },
-  doneBtn: {
-    marginTop: 18,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.lineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doneText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.ink },
   pressed: { opacity: 0.7 },
 });

@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, radius, shadow } from '../theme';
 
@@ -62,15 +71,18 @@ export function MarkerHighlight({ rows, caption }: Props) {
             useNativeDriver: true,
           }),
         ]).start();
-        Animated.sequence([
-          Animated.delay(640),
-          Animated.timing(ink, {
-            toValue: 0,
-            duration: 580,
-            easing: Easing.bezier(0.28, 0.82, 0.28, 1),
-            useNativeDriver: false,
-          }),
-        ]).start();
+        // 网页端那条波浪线是静态画好的（见下面 WebShape 的说明），这个值没人读，就别空转
+        if (Platform.OS !== 'web') {
+          Animated.sequence([
+            Animated.delay(640),
+            Animated.timing(ink, {
+              toValue: 0,
+              duration: 580,
+              easing: Easing.bezier(0.28, 0.82, 0.28, 1),
+              useNativeDriver: false,
+            }),
+          ]).start();
+        }
       })
       .catch(() => {});
     return () => {
@@ -92,8 +104,17 @@ export function MarkerHighlight({ rows, caption }: Props) {
     setRound((n) => n + 1);
   };
 
+  // 这张卡在回顾封面上是「一段统计 + 点一下重画」。标签照实际内容念出来；
+  // 只写「重画标注」既没交代读到的是什么，听上去也像一个纯装饰的按钮。
+  const readout = rows.map((row) => `${row.before}${row.word}${row.after ?? ''}`).join('，');
+
   return (
-    <Pressable onPress={redraw} accessibilityRole="button" accessibilityLabel="重画标注">
+    <Pressable
+      onPress={redraw}
+      accessibilityRole="button"
+      accessibilityLabel={readout || '这学期的统计'}
+      accessibilityHint="点按重画一次荧光笔标注"
+    >
       <Animated.View style={[styles.card, { transform: [{ scale: press }] }]}>
         {rows.map((row, index) => (
           <View key={`${row.word}-${index}`} style={styles.line}>
@@ -110,15 +131,33 @@ export function MarkerHighlight({ rows, caption }: Props) {
                       strokeLinecap="round"
                       opacity={0.42}
                     />
-                    <AnimatedPath
-                      d={WAVE}
-                      fill="none"
-                      stroke={colors.primary}
-                      strokeWidth={2.7}
-                      strokeLinecap="round"
-                      strokeDasharray={120}
-                      strokeDashoffset={ink}
-                    />
+                    {/*
+                      网页端不挂 AnimatedPath：react-native-svg 15.16.0 在浏览器里给
+                      Animated 包过的 Path 设 strokeDashoffset 会从 WebShape.js:74 抛错
+                      （封面照样显示，但控制台一片红）。波浪线本来就是「一笔画完」，
+                      网页端直接给画完的样子，原生端才用 dashoffset 动画。
+                    */}
+                    {Platform.OS === 'web' ? (
+                      <Path
+                        d={WAVE}
+                        fill="none"
+                        stroke={colors.primary}
+                        strokeWidth={2.7}
+                        strokeLinecap="round"
+                        strokeDasharray={120}
+                        strokeDashoffset={0}
+                      />
+                    ) : (
+                      <AnimatedPath
+                        d={WAVE}
+                        fill="none"
+                        stroke={colors.primary}
+                        strokeWidth={2.7}
+                        strokeLinecap="round"
+                        strokeDasharray={120}
+                        strokeDashoffset={ink}
+                      />
+                    )}
                   </Svg>
                 </View>
               ) : (

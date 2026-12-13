@@ -1,6 +1,6 @@
 import { ImageSourcePropType } from 'react-native';
 import { Semester } from './types';
-import { toISODate, weekOfDate } from './schedule';
+import { weekOfDate } from './schedule';
 
 /**
  * 学期自动换肤。
@@ -79,9 +79,4 @@ export function skinFor(date: Date, semester?: Semester): Skin {
   if (isWinter) return SKINS.winter;
   if (inTerm && week >= 4) return SKINS.mid;
   return SKINS.start;
-}
-
-/** 调试和设置页用：把「今天 → 哪套皮肤」说明白 */
-export function describeSkin(skin: Skin, date: Date): string {
-  return `${skin.label} · ${toISODate(date)} 起自动切换`;
 }

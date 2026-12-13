@@ -85,7 +85,14 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      // 安卓 edge-to-edge 下不加这一项，状态栏那条不会跟着压暗
+      statusBarTranslucent
+    >
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -97,8 +104,14 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
           </View>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>{initial ? '编辑待办' : '添加待办'}</Text>
-            <Pressable onPress={onClose} hitSlop={12}>
-              <Text style={styles.cancel}>取消</Text>
+            {/* 关闭统一放右上角（三个弹层同一位置）；表单里「关闭」比「取消」更少歧义 */}
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="关闭待办面板"
+              style={({ pressed }) => [styles.closeHit, pressed && styles.pressed]}
+            >
+              <Text style={styles.closeText}>关闭</Text>
             </Pressable>
           </View>
 
@@ -121,6 +134,8 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
             <View style={styles.dateRow}>
               <Pressable
                 onPress={() => setTodoDate((d) => shiftISODate(d, -1))}
+                accessibilityRole="button"
+                accessibilityLabel="前一天"
                 style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
               >
                 <Text style={styles.stepBtnText}>‹</Text>
@@ -130,11 +145,14 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
               </View>
               <Pressable
                 onPress={() => setTodoDate((d) => shiftISODate(d, 1))}
+                accessibilityRole="button"
+                accessibilityLabel="后一天"
                 style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
               >
                 <Text style={styles.stepBtnText}>›</Text>
               </Pressable>
             </View>
+            {/* 逐日步进只适合微调，常用的三天直接给快捷键（长按切换日期太隐蔽） */}
             <View style={styles.chipRow}>
               <Pressable onPress={() => setTodoDate(today)} style={styles.chip}>
                 <Text style={styles.chipText}>今天</Text>
@@ -234,7 +252,8 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   sheetTitle: { fontSize: t.title, fontWeight: '600', color: colors.ink },
-  cancel: { fontSize: t.body, color: colors.inkSoft },
+  closeHit: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  closeText: { fontSize: t.body, color: colors.inkSoft, fontWeight: '600' },
   sheetBody: { paddingHorizontal: 20, paddingBottom: 28 },
   fieldLabel: {
     fontSize: t.micro,

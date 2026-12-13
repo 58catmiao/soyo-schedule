@@ -27,6 +27,11 @@ const TICK_R = BOX / 2 - 7;
 
 const angleOfIndex = (index: number) => A0 + ((A1 - A0) * index) / STEPS;
 
+/** 圆心 + 指针（都是窗口坐标）→ 角度，0° 在正上方，顺时针为正 */
+function angleAt(center: { x: number; y: number }, point: { x: number; y: number }): number {
+  return (Math.atan2(point.x - center.x, -(point.y - center.y)) * 180) / Math.PI;
+}
+
 export function LeadDial({
   value,
   onChange,
@@ -56,8 +61,15 @@ export function LeadDial({
   const [numOpacity] = useState(() => new Animated.Value(1));
   const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const boxRef = useRef<ElementRef<typeof View>>(null);
-  const centerRef = useRef<{ x: number; y: number } | null>(null);
-  const dragRef = useRef<{ angle: number; base: number } | null>(null);
+  /** 最近一次量到的窗口矩形；滚动不会触发 onLayout，所以它只是「够用的近似」 */
+  const rectRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const dragRef = useRef<{
+    angle: number;
+    base: number;
+    /** 本次拖动用的圆心快照：拖动过程中不再改，避免半路被新圆心拽一下 */
+    center: { x: number; y: number };
+    last: { x: number; y: number };
+  } | null>(null);
 
   useEffect(() => {
     indexRef.current = index;
@@ -119,16 +131,26 @@ export function LeadDial({
     [numOpacity, numY, scale]
   );
 
+  /**
+   * 量旋钮在窗口里的位置，并缓存下来。
+   *
+   * 原先是「按下时异步量一次」：量回来的那一帧圆心才更新，而拖动的起始角是用旧圆心
+   * 算的，于是设置页滚动之后第一次拖会先跳一两档。现在三处一起兜：
+   * 1. onLayout 时就量好并缓存（布局一变立刻刷新，绝大多数情况直接命中）；
+   * 2. 每次按下再量一次刷新缓存，给下一次拖动用；
+   * 3. 万一量回来的圆心和本次拖动用的快照不一致（真的滚过了），就把锚点重挂到
+   *    当前手指位置，后续只算增量 —— 不跳档，最多丢掉一两帧的方向变化。
+   */
   const lockCenter = useCallback(() => {
     boxRef.current?.measureInWindow((x, y, w, h) => {
-      centerRef.current = { x: x + w / 2, y: y + h / 2 };
+      rectRef.current = { x, y, w, h };
+      const drag = dragRef.current;
+      if (!drag) return;
+      const center = { x: x + w / 2, y: y + h / 2 };
+      if (center.x === drag.center.x && center.y === drag.center.y) return;
+      drag.center = center;
+      drag.angle = angleAt(center, drag.last);
     });
-  }, []);
-
-  const angleAt = useCallback((x: number, y: number) => {
-    const c = centerRef.current;
-    if (!c) return 0;
-    return (Math.atan2(x - c.x, -(y - c.y)) * 180) / Math.PI;
   }, []);
 
   // PanResponder 的手势回调只在拖动时执行，不会在渲染期读 ref；
@@ -141,12 +163,19 @@ export function LeadDial({
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (_e, g) => {
         lockCenter();
-        dragRef.current = { angle: angleAt(g.x0, g.y0), base: degRef.current };
+        const rect = rectRef.current;
+        // 还没量到（理论上布局先于手势）就先拿手指起点当圆心，角度从 0 起算也自洽
+        const center = rect
+          ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }
+          : { x: g.x0, y: g.y0 };
+        const last = { x: g.x0, y: g.y0 };
+        dragRef.current = { angle: angleAt(center, last), base: degRef.current, center, last };
       },
       onPanResponderMove: (_e, g) => {
         const drag = dragRef.current;
         if (!drag) return;
-        let d = angleAt(g.moveX, g.moveY) - drag.angle;
+        drag.last = { x: g.moveX, y: g.moveY };
+        let d = angleAt(drag.center, drag.last) - drag.angle;
         if (d > 180) d -= 360;
         if (d < -180) d += 360;
         drag.angle += d;
@@ -213,6 +242,7 @@ export function LeadDial({
         accessibilityRole="adjustable"
         accessibilityLabel="课前提醒提前量"
         accessibilityValue={{ min: 0, max: 240, now: minutes, text: labelOf(minutes) }}
+        accessibilityHint="按住旋钮拖动，或用「增加一档 / 减少一档」的辅助动作调整"
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'increment') step(1);

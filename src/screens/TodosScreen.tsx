@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Todo } from '../types';
 import { describeDate } from '../todos';
@@ -10,6 +11,11 @@ interface Props {
   onCreate: () => void;
   onOpenTodo: (todo: Todo) => void;
   onToggleTodo: (id: string) => void;
+  /**
+   * 清掉全部「已完成」。撤销在主控那边做，这里只负责「点两下才算数」，
+   * 不传就不显示入口（老调用方不受影响）。
+   */
+  onClearDone?: () => void;
 }
 
 function byDate(a: Todo, b: Todo): number {
@@ -35,7 +41,7 @@ function TodoRow({
     <View style={styles.row}>
       <Pressable
         onPress={onToggle}
-        hitSlop={8}
+        hitSlop={4}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: todo.done }}
         accessibilityLabel={`${todo.title}，${todo.done ? '已完成' : '未完成'}`}
@@ -63,8 +69,24 @@ function TodoRow({
  * 今日页只露今天和逾期的那几条，做完了、排到下周的都要有地方翻——
  * 这一页按「逾期 / 今天 / 后续 / 已完成」四段把所有待办摊开，新建也从这里进。
  */
-export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }: Props) {
+export function TodosScreen({
+  todos,
+  today,
+  onCreate,
+  onOpenTodo,
+  onToggleTodo,
+  onClearDone,
+}: Props) {
   const topPad = safeTop();
+  /** 清理已完成要点两次：第一次只上膛，几秒后自己退弹 */
+  const [clearArmed, setClearArmed] = useState(false);
+
+  useEffect(() => {
+    if (!clearArmed) return undefined;
+    const timer = setTimeout(() => setClearArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [clearArmed]);
+
   const pending = todos.filter((t) => !t.done);
   const overdue = pending.filter((t) => t.date < today).sort(byDate);
   const dueToday = pending.filter((t) => t.date === today).sort(byDate);
@@ -118,6 +140,34 @@ export function TodosScreen({ todos, today, onCreate, onOpenTodo, onToggleTodo }
                   {group.title}
                 </Text>
                 <Text style={styles.groupCount}>{group.items.length} 件</Text>
+                {/* 「已完成」是个只进不出的池子：给一个明确的出口，但要二次确认 */}
+                {group.title === '已完成' && onClearDone ? (
+                  <>
+                    <View style={styles.spacer} />
+                    <Pressable
+                      onPress={() => {
+                        if (!clearArmed) {
+                          setClearArmed(true);
+                          return;
+                        }
+                        setClearArmed(false);
+                        onClearDone();
+                      }}
+                      hitSlop={{ top: 14, bottom: 14, left: 12 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        clearArmed
+                          ? `再次点击确认清理 ${group.items.length} 件已完成待办`
+                          : '清理已完成待办'
+                      }
+                      style={({ pressed }) => [styles.clearHit, pressed && styles.pressed]}
+                    >
+                      <Text style={[styles.clearText, clearArmed && styles.clearTextArmed]}>
+                        {clearArmed ? `确认清理 ${group.items.length} 件` : '清理已完成'}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
               </View>
               {group.items.map((todo) => (
                 <TodoRow
@@ -149,7 +199,8 @@ const styles = StyleSheet.create({
   },
   spacer: { flex: 1 },
   textBtnHit: { paddingVertical: 6, paddingLeft: 12 },
-  textBtn: { fontSize: t.meta, fontWeight: '600', color: colors.link },
+  // 和课表页的「＋ 添加」用同一个主色系文字色：两处都指「新建」，不该一个蓝一个红
+  textBtn: { fontSize: t.meta, fontWeight: '600', color: colors.primaryInk },
   summary: { fontSize: t.meta, color: colors.inkFaint, marginTop: 3, marginBottom: 8 },
   group: { marginTop: 16 },
   groupHead: {
@@ -161,15 +212,26 @@ const styles = StyleSheet.create({
   },
   groupTitle: { fontSize: t.meta, fontWeight: '700', color: colors.ink },
   groupCount: { fontSize: t.micro, color: colors.inkFaint, marginLeft: 8 },
+  clearHit: { paddingVertical: 2 },
+  clearText: { fontSize: t.micro, fontWeight: '600', color: colors.inkSoft },
+  clearTextArmed: { color: colors.danger, fontWeight: '700' },
   danger: { color: colors.danger },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
+    paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.line,
   },
-  checkHit: { paddingRight: 12, paddingVertical: 6 },
+  // 21dp 的圈手指压不住：热区铺到 44dp，再靠负 margin 把圈拉回原来的位置，
+  // 右边留出和先前一样的 12dp，行首与文字的间距不变
+  checkHit: {
+    width: 44,
+    height: 44,
+    marginLeft: -11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   checkbox: {
     width: 21,
     height: 21,

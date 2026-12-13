@@ -76,6 +76,22 @@ function Group({ group }: { group: PreviewGroup }) {
   );
 }
 
+/**
+ * 卡片右边到底放得下几节。
+ *
+ * selectPreview 按「最多 3 节」切过一次，但 3 是它自己的上限、不是这张卡片的上限：
+ * 卡片矮的时候只画 1–2 行，剩下的必须换成「另有 N 节」，否则要么多画一行撑出边界，
+ * 要么切掉了却不吭声（用户完全不知道今天还有课）。
+ * 所以这里按「实际画出来的行数」重算剩余节数：真正的总数是
+ * `items.length + hiddenCount`（selectPreview 已经把前 3 节切走了），
+ * 不能只看 items —— 那样 5 节课在标准高度下也会把「另有 2 节」吃掉。
+ */
+function fitGroup(group: PreviewGroup, maxItems: number): PreviewGroup {
+  const total = group.items.length + group.hiddenCount;
+  const visible = group.items.slice(0, maxItems);
+  return { ...group, items: visible, hiddenCount: total - visible.length };
+}
+
 /** 依据当前时间决定显示什么 */
 export function renderTodayWidget(data: AppData, now: Date, heightDp: number) {
   const maxItems = heightDp >= 220 ? 3 : heightDp >= 150 ? 2 : 1;
@@ -147,7 +163,7 @@ export function renderTodayWidget(data: AppData, now: Date, heightDp: number) {
 
       {/* 右：最近还有课的那一天 */}
       {group ? (
-        <Group group={{ ...group, items: group.items.slice(0, maxItems) }} />
+        <Group group={fitGroup(group, maxItems)} />
       ) : (
         <FlexWidget style={{ flex: 1, flexDirection: 'column', justifyContent: 'center' }}>
           <TextWidget

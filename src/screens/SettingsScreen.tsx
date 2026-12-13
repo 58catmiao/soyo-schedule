@@ -32,6 +32,11 @@ function sourceLabel(source: UpdateSource | null | undefined): string {
 interface Props {
   semester: Semester;
   courseCount: number;
+  /**
+   * 课表为空时主控传 true：回顾页翻不出任何数字，入口留着只会点进去看空屏。
+   * 不传按「有课」处理，调用方不必为旧场景补一个 false。
+   */
+  recapDisabled?: boolean;
   prefs: ReminderPrefs;
   permission: 'granted' | 'denied' | 'unsupported' | 'unknown';
   permissions: PermissionSnapshot;
@@ -78,21 +83,32 @@ function ActionRow({
   onPress,
   danger,
   last,
+  disabled,
 }: {
   label: string;
   value?: string;
   onPress: () => void;
   danger?: boolean;
   last?: boolean;
+  /** 暂时做不了的入口：置灰、不给箭头、也不吃掉点击 */
+  disabled?: boolean;
 }) {
   return (
     <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.actionRow, !last && styles.rowRule, pressed && styles.pressed]}
+      onPress={disabled ? undefined : onPress}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      style={({ pressed }) => [
+        styles.actionRow,
+        !last && styles.rowRule,
+        pressed && !disabled && styles.pressed,
+      ]}
     >
-      <Text style={[styles.actionLabel, danger && styles.dangerText]}>{label}</Text>
+      <Text style={[styles.actionLabel, danger && styles.dangerText, disabled && styles.mutedLabel]}>
+        {label}
+      </Text>
       {value ? <Text style={styles.actionValue}>{value}</Text> : null}
-      <Text style={styles.chevron}>›</Text>
+      {disabled ? null : <Text style={styles.chevron}>›</Text>}
     </Pressable>
   );
 }
@@ -100,6 +116,7 @@ function ActionRow({
 export function SettingsScreen({
   semester,
   courseCount,
+  recapDisabled = false,
   prefs,
   permission,
   permissions,
@@ -182,7 +199,6 @@ export function SettingsScreen({
           leadMinutes={prefs.leadMinutes}
           scheduledCount={scheduledCount}
           permission={permission}
-          showTitle={false}
           onToggle={onToggleReminders}
           onLeadChange={onLeadChange}
         />
@@ -220,6 +236,9 @@ export function SettingsScreen({
           <View style={styles.kvRight}>
             <Pressable
               onPress={() => onShiftStart(-7)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="起始日往前一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
             >
               <Text style={styles.stepBtnText}>−7 天</Text>
@@ -227,6 +246,9 @@ export function SettingsScreen({
             <Text style={styles.kvValue}>{semester.startDate}</Text>
             <Pressable
               onPress={() => onShiftStart(7)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="起始日往后一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
             >
               <Text style={styles.stepBtnText}>+7 天</Text>
@@ -238,6 +260,9 @@ export function SettingsScreen({
           <View style={styles.kvRight}>
             <Pressable
               onPress={() => onChangeWeeks(-1)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="减少一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
             >
               <Text style={styles.stepBtnText}>−</Text>
@@ -245,6 +270,9 @@ export function SettingsScreen({
             <Text style={styles.kvValue}>{semester.totalWeeks} 周</Text>
             <Pressable
               onPress={() => onChangeWeeks(1)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="增加一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
             >
               <Text style={styles.stepBtnText}>+</Text>
@@ -262,7 +290,12 @@ export function SettingsScreen({
           value={courseCount ? `现有 ${courseCount} 门` : '暂无课程'}
           onPress={onOpenImport}
         />
-        <ActionRow label="学期回顾" value="翻一翻这学期" onPress={onOpenRecap} />
+        <ActionRow
+          label="学期回顾"
+          value={recapDisabled ? '课表是空的' : '翻一翻这学期'}
+          onPress={onOpenRecap}
+          disabled={recapDisabled}
+        />
         <ActionRow label="放到手机桌面" value="桌面小组件" onPress={onPinWidget} />
         <Pressable
           onPress={() => {
@@ -433,12 +466,16 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   stepBtn: {
+    // 22dp 高的胶囊手指根本压不住：先撑到 44dp，外面再挂 4dp hitSlop 兜底
+    minWidth: 44,
+    minHeight: 44,
     paddingHorizontal: 10,
-    paddingVertical: 5,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.lineStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stepBtnText: { fontSize: t.micro, color: colors.primaryInk, fontWeight: '600' },
   actionRow: {
@@ -449,6 +486,8 @@ const styles = StyleSheet.create({
   },
   rowRule: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   actionLabel: { flex: 1, fontSize: t.body, color: colors.ink },
+  /** 置灰的入口：文字退到第三级灰，只用来「还看得见但点不动」 */
+  mutedLabel: { color: colors.inkFaint },
   actionValue: { fontSize: t.meta, color: colors.inkFaint, marginRight: 6 },
   chevron: { fontSize: 16, color: colors.inkFaint },
   dangerText: { color: colors.danger },
@@ -515,7 +554,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     textAlign: 'center',
     fontSize: t.micro,
-    color: colors.inkFaint,
+    // inkFaint 压在这层浅底上只有 2.9:1（11px 小字更糊）；退一档到 inkSoft，4.9:1
+    color: colors.inkSoft,
     letterSpacing: 1,
   },
   pressed: { opacity: 0.66 },

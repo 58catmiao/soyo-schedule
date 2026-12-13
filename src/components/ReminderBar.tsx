@@ -10,8 +10,6 @@ interface Props {
   scheduledCount: number | null;
   /** granted / denied / unsupported */
   permission: 'granted' | 'denied' | 'unsupported' | 'unknown';
-  /** 外面已经有「课前提醒」这个段落标题时，别再重复一遍 */
-  showTitle?: boolean;
   onToggle: (enabled: boolean) => void;
   onLeadChange: (minutes: number) => void;
 }
@@ -21,7 +19,6 @@ export function ReminderBar({
   leadMinutes,
   scheduledCount,
   permission,
-  showTitle = true,
   onToggle,
   onLeadChange,
 }: Props) {
@@ -34,12 +31,16 @@ export function ReminderBar({
     <View style={styles.wrap}>
       <View style={styles.row}>
         <View style={styles.left}>
-          {showTitle ? <Text style={styles.title}>课前提醒</Text> : null}
+          {/* 标题交给外面的分组卡片（「课前提醒」），这里只留一行状态说明 */}
           <Text style={styles.status}>{status}</Text>
         </View>
         <Switch
           value={enabled}
           onValueChange={onToggle}
+          accessibilityRole="switch"
+          accessibilityLabel="课前提醒"
+          accessibilityState={{ checked: enabled }}
+          accessibilityHint={enabled ? '关闭后不再在课前提醒' : '开启后在每节课前提醒'}
           trackColor={{ true: colors.primary, false: colors.lineStrong }}
           thumbColor="#FFFFFF"
           // 网页端读的是 activeThumbColor / activeTrackColor，不认 thumbColor
@@ -71,7 +72,6 @@ const styles = StyleSheet.create({
   wrap: {},
   row: { flexDirection: 'row', alignItems: 'center' },
   left: { flex: 1, paddingRight: 10 },
-  title: { fontSize: t.body, color: colors.ink, fontWeight: '600' },
   status: { fontSize: t.micro, color: colors.inkSoft, marginTop: 4, lineHeight: 17 },
   openSettings: {
     marginTop: 10,

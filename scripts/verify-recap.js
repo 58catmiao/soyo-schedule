@@ -13,6 +13,24 @@ const semester = {
   })),
 };
 
+// 郑大真实作息（和 src/seed.ts 的 DEFAULT_PERIODS 同款）：
+// 大节之间 30 分钟，4→5 节隔着 130 分钟午休——连堂那条「时间间隔」规则要靠它来验
+const realSemester = {
+  ...semester,
+  periods: [
+    { period: 1, start: '08:00', end: '08:45' },
+    { period: 2, start: '08:55', end: '09:40' },
+    { period: 3, start: '10:10', end: '10:55' },
+    { period: 4, start: '11:05', end: '11:50' },
+    { period: 5, start: '14:00', end: '14:45' },
+    { period: 6, start: '14:55', end: '15:40' },
+    { period: 7, start: '16:00', end: '16:45' },
+    { period: 8, start: '16:55', end: '17:40' },
+    { period: 9, start: '19:00', end: '19:45' },
+    { period: 10, start: '19:55', end: '20:40' },
+  ],
+};
+
 const course = (id, name, weekday, periodStart, periodEnd, weeks, location) => ({
   id,
   name,
@@ -73,7 +91,7 @@ console.log('— 总课时与每周柱子 —');
 eq(stats.totalSessions, 29, '一节课 = 一门课一周 × 一次上课');
 eq(stats.weekCounts, [4, 5, 4, 5, 3, 4, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], '18 周的课时');
 eq(stats.totalWeeksWithClass, 8, '有课的周数');
-eq(stats.avgPerWeek, 2, '平均每周课时（四舍五入）');
+eq(stats.avgPerWeek, 4, '平均每周课时按有课的 8 周除（29 / 8 ≈ 3.6 → 4）');
 eq(stats.lightestWeek, 7, '最轻的一周取靠前的');
 eq(stats.lightestWeekCount, 2, '最轻那一周的课时');
 
@@ -151,6 +169,37 @@ eq(
   ]).longestStreak,
   2,
   '不在同一天不能接成连堂'
+);
+
+console.log('— 连堂跨午休 —');
+eq(
+  r.buildRecap(realSemester, [course('a', '连上八节', 1, 1, 8, [1])]).longestStreak,
+  4,
+  '周一 1–8 节中间隔着午休，最长一口气只有 1–4 节'
+);
+eq(
+  r.buildRecap(realSemester, [
+    course('a', 'A', 1, 1, 2, [1]),
+    course('b', 'B', 1, 3, 4, [1]),
+  ]).longestStreak,
+  4,
+  '1-2 接 3-4 只隔 30 分钟大节间，仍算 4 节连堂'
+);
+eq(
+  r.buildRecap(realSemester, [
+    course('a', 'A', 1, 5, 6, [1]),
+    course('b', 'B', 1, 7, 8, [1]),
+  ]).longestStreak,
+  4,
+  '5-6 接 7-8 只隔 20 分钟，算 4 节连堂'
+);
+eq(
+  r.buildRecap(realSemester, [
+    course('a', 'A', 1, 1, 2, [1]),
+    course('b', 'B', 1, 5, 6, [1]),
+  ]).longestStreak,
+  2,
+  '1-2 节到 5-6 节隔着午休，不能连成 4 节'
 );
 
 console.log('— 最常去的教室 —');

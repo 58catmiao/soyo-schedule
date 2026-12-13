@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Course, Semester, WEEKDAY_LABELS } from '../types';
 import { describeWeeks, formatWeeks, isRegularWeeks } from '../schedule';
 import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
@@ -66,7 +66,14 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
   ];
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      // 安卓 edge-to-edge 下不加这一项，状态栏那条不会跟着压暗
+      statusBarTranslucent
+    >
       <View style={styles.root}>
         {/*
           背景单独摊一层、不和 sheet 同父：早先是 Pressable 直接包住 sheet，
@@ -76,54 +83,66 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
         <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
           <View style={styles.dragArea} {...dragHandlers}>
             <View style={styles.handle} />
-            <View style={[styles.bar, { backgroundColor: course.color }]} />
           </View>
+          {/* 色条跟标题同一条左竖线，不再和居中的把手挤在一起像块残留装饰 */}
+          <View style={[styles.bar, { backgroundColor: course.color }]} />
 
-          <Text style={styles.name}>{course.name}</Text>
-
-          <View style={styles.rows}>
-            {rows.map((r) => (
-              <View key={r.label} style={styles.row}>
-                <Text style={styles.rowLabel}>{r.label}</Text>
-                <Text style={styles.rowValue}>{r.value}</Text>
-              </View>
-            ))}
-          </View>
-
-          {course.note?.trim() ? <Text style={styles.note}>{course.note}</Text> : null}
-
-          <Pressable
-            onPress={() => onEdit(course)}
-            style={({ pressed }) => [styles.editBtn, pressed && styles.pressed]}
+          {/* 课程备注可以很长，早先直接铺在卡片里会被屏幕下沿切掉 —— 内容区改成可滚 */}
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.body}
+            showsVerticalScrollIndicator={false}
           >
-            <Text style={styles.editText}>编辑课程</Text>
-          </Pressable>
+            <View style={styles.head}>
+              <Text style={[styles.name, styles.headName]}>{course.name}</Text>
+              {/* 关闭统一放右上角，底部不再留一颗「关闭」 */}
+              <Pressable
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="关闭课程详情"
+                style={({ pressed }) => [styles.closeHit, pressed && styles.pressed]}
+              >
+                <Text style={styles.closeText}>关闭</Text>
+              </Pressable>
+            </View>
 
-          <Pressable
-            onPress={() => {
-              if (!armed) {
-                setArmed(true);
-                return;
-              }
-              onDelete(course);
-            }}
-            style={({ pressed }) => [
-              styles.deleteBtn,
-              armed && styles.deleteBtnArmed,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={[styles.deleteText, armed && styles.deleteTextArmed]}>
-              {armed ? '再次点击确认删除' : '删除课程'}
-            </Text>
-          </Pressable>
+            <View style={styles.rows}>
+              {rows.map((r) => (
+                <View key={r.label} style={styles.row}>
+                  <Text style={styles.rowLabel}>{r.label}</Text>
+                  <Text style={styles.rowValue}>{r.value}</Text>
+                </View>
+              ))}
+            </View>
 
-          <Pressable
-            onPress={onClose}
-            style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
-          >
-            <Text style={styles.closeText}>关闭</Text>
-          </Pressable>
+            {course.note?.trim() ? <Text style={styles.note}>{course.note}</Text> : null}
+
+            <Pressable
+              onPress={() => onEdit(course)}
+              style={({ pressed }) => [styles.editBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.editText}>编辑课程</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                if (!armed) {
+                  setArmed(true);
+                  return;
+                }
+                onDelete(course);
+              }}
+              style={({ pressed }) => [
+                styles.deleteBtn,
+                armed && styles.deleteBtnArmed,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={[styles.deleteText, armed && styles.deleteTextArmed]}>
+                {armed ? '再次点击确认删除' : '删除课程'}
+              </Text>
+            </Pressable>
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
@@ -145,7 +164,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.sheet,
     paddingHorizontal: 20,
     paddingTop: 10,
-    paddingBottom: 26,
+    // 内容多了就让里面的 ScrollView 自己滚，卡片最多占 86% 屏高
+    maxHeight: '86%',
     ...sheetSurface,
   },
   dragArea: { paddingBottom: 6 },
@@ -158,6 +178,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   bar: { height: 4, borderRadius: 2, width: 44, marginBottom: 14 },
+  scroll: { flexShrink: 1 },
+  body: { paddingBottom: 26 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  headName: { flex: 1, marginRight: 8 },
   name: { fontSize: 21, fontWeight: '700', color: colors.ink, letterSpacing: -0.3 },
   rows: { marginTop: 14 },
   row: { flexDirection: 'row', paddingVertical: 8 },
@@ -190,7 +214,7 @@ const styles = StyleSheet.create({
   deleteBtnArmed: { backgroundColor: colors.danger, borderColor: colors.danger },
   deleteText: { fontSize: t.bodyLg, color: colors.danger, fontWeight: '600' },
   deleteTextArmed: { color: colors.onPrimary },
-  closeBtn: { marginTop: 10, height: 44, alignItems: 'center', justifyContent: 'center' },
-  closeText: { fontSize: t.body, color: colors.inkSoft },
+  closeHit: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  closeText: { fontSize: t.body, color: colors.inkSoft, fontWeight: '600' },
   pressed: { opacity: 0.7 },
 });

@@ -41,19 +41,6 @@ import { DIAG_SCRIPT, HOOK_SCRIPT, SCRAPE_SCRIPT } from './webImportScripts';
 const PORTAL = 'https://info.s.zzu.edu.cn/';
 export const LOGIN_URL = `https://cas.s.zzu.edu.cn/cas/login?service=${encodeURIComponent(PORTAL)}`;
 
-/** 门户里绕不到课表时的兜底去处 */
-export const JW_DIRECT_URL = 'https://jwxt.zzu.edu.cn/';
-
-/**
- * 课表真正的地址。
- *
- * 2026-11-07 在真机上诊断出来的：`/student/home` 只是个壳，
- * innerText 只有 122 字、table 0 个，课表装在 iframe
- * `https://jwxt.zzu.edu.cn/student/for-std/course-table` 里。
- * 直接把 WebView 指到这个地址，页面自己就是课表，钩子和解析都能落地。
- */
-export const COURSE_TABLE_URL = 'https://jwxt.zzu.edu.cn/student/for-std/course-table';
-
 export interface WebImportSheetProps {
   visible: boolean;
   semester: Semester;
@@ -197,6 +184,10 @@ export default function WebImportSheet({
   const scrapeTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   /** 有没有真的抄到过课表；没有的话收尾时自动跑一次诊断 */
   const foundRef = useRef(false);
+  /** 最后一次真实看到过的页面/请求地址；诊断里写「地址」靠它，不能写死登录页 */
+  const lastSeenUrl = useRef(LOGIN_URL);
+  /** 连续几轮「读到表格结构但解析不出课程」：满两轮就报失败，不必等满 20 次 */
+  const emptyRounds = useRef(0);
 
   const stopScrape = useCallback(() => {
     if (scrapeTimer.current) {
@@ -221,6 +212,8 @@ export default function WebImportSheet({
       stopScrape();
       if (!foundRef.current) {
         webRef.current?.injectJavaScript?.(DIAG_SCRIPT);
+        // 抄满 20 次还是空的：不能只留一行日志，得让用户看见「没抓到」并给重试
+        setFailure({ kind: 'parse', detail: '连续 20 次抄取都没有读到课表表格' });
       }
     };
     run();
@@ -239,6 +232,8 @@ export default function WebImportSheet({
     setUsedSemester(undefined);
     setFailure(null);
     setBusy(false);
+    lastSeenUrl.current = LOGIN_URL;
+    emptyRounds.current = 0;
     setUrl(LOGIN_URL);
   }, [stopScrape]);
 
@@ -277,6 +272,7 @@ export default function WebImportSheet({
       if (!message) return;
 
       if (message.kind === 'meta') {
+        if (message.url) lastSeenUrl.current = message.url;
         pushLog(describeMeta(message));
         return;
       }
@@ -315,7 +311,7 @@ export default function WebImportSheet({
         setDiag([
           `soyo 导入诊断 · ${Constants.expoConfig?.version ?? '?'}`,
           `时间：${new Date().toLocaleString()}`,
-          `地址：${url}`,
+          `地址：${lastSeenUrl.current}`,
           `学期：${usedSemester?.name ?? semester.name} 起 ${usedSemester?.startDate ?? semester.startDate} 共 ${usedSemester?.totalWeeks ?? semester.totalWeeks} 周`,
           `页面正文长度：${(message.text ?? '').length}`,
           `含实验开关：${message.lab ?? '未知'}`,
@@ -324,8 +320,16 @@ export default function WebImportSheet({
           ...previewLines,
         ]);
         pushLog(`表格结构：${rowCounts.join(' / ') || '无'} 条`);
-        if (collected.length === 0) return;
+        if (collected.length === 0) {
+          // 原来这里直接 return，页面结构对不上时用户只看到「已收到响应」，没有任何下一步
+          emptyRounds.current += 1;
+          if (emptyRounds.current >= 2) {
+            setFailure({ kind: 'parse', detail: '读到表格结构，但没有解析出任何课程行' });
+          }
+          return;
+        }
         foundRef.current = true;
+        emptyRounds.current = 0;
         stopScrape();
         setFailure(null);
         setUsedSemester(usedSemester);
@@ -336,7 +340,8 @@ export default function WebImportSheet({
       setUsedSemester(undefined);
       setCapture((prev) => consumeMessage(prev, message as CapturedMessage));
     },
-    [pushLog, semester, stopScrape, url],
+    // url 不再进依赖：诊断里的「地址」改由 lastSeenUrl（ref）提供，跟着请求走才是真地址
+    [pushLog, semester, stopScrape],
   );
 
   const handleApply = useCallback(() => {
@@ -398,7 +403,9 @@ export default function WebImportSheet({
    * 去「设置 → 关于 → 导入诊断」导出。结构快照 + 请求日志一起收。
    */
   useEffect(() => {
-    if (diag.length === 0 && logs.length === 0) return;
+    // 只在抓取结束、诊断快照成型时落一次盘。日志是一条条涨的，跟着写会在页面加载时
+    // 每来一个请求就写一次文件（审查实测），完全没必要。
+    if (diag.length === 0) return;
     void recordImportLog([...diag, '— 抓取日志 —', ...logs]);
   }, [diag, logs]);
 
@@ -415,11 +422,20 @@ export default function WebImportSheet({
     return '登录后进入「我的课表」，将自动抓取。';
   }, [capture, logs.length]);
 
+  /** 还没抓到任何东西：这时候「重新开始」按下去什么也不会变，直接禁用 */
+  const nothingYet =
+    capture.rows.length === 0 &&
+    capture.hits === 0 &&
+    logs.length === 0 &&
+    diag.length === 0 &&
+    progress === 0;
+
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent={false}
+      statusBarTranslucent
       onRequestClose={handleClose}
     >
       <View style={[styles.root, { paddingTop: topPad }]}>
@@ -428,7 +444,12 @@ export default function WebImportSheet({
             <Text style={styles.topBtnText}>关闭</Text>
           </Pressable>
           <Text style={styles.title}>网页导入</Text>
-          <Pressable onPress={reset} hitSlop={10} style={styles.topBtn}>
+          <Pressable
+            onPress={reset}
+            disabled={nothingYet}
+            hitSlop={10}
+            style={[styles.topBtn, nothingYet && styles.topBtnDisabled]}
+          >
             <Text style={styles.topBtnText}>重新开始</Text>
           </Pressable>
         </View>
@@ -517,6 +538,10 @@ const styles = StyleSheet.create({
   },
   topBtn: {
     minWidth: 44,
+  },
+  /** 禁用态只压下去一档亮度，字号与位置都不动，点不动的时候看着也不像坏了 */
+  topBtnDisabled: {
+    opacity: 0.45,
   },
   topBtnText: {
     fontSize: 14,
