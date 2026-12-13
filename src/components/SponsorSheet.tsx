@@ -1,5 +1,5 @@
 /**
- * 赞助弹窗：选金额 → 扫码 → 成功。
+ * 赞助弹窗：选金额 → 付款（能跳转就开支付页，不能就显示收款码）→ 成功。
  *
  * 三步都装同一个 Modal 里，只换内容：这样从「付款」到「感谢」不会再来一次
  * 弹层进出动画，情绪是连着的。金额只在这里用，所以状态不往上抬。
@@ -19,10 +19,11 @@ import {
 } from 'react-native';
 import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 import { safeBottom } from '../safeArea';
+import { openPayPage } from '../sponsor';
 import { PaperPlaneButton } from './PaperPlaneButton';
 
-/** 作者本人的微信收款码，随包发出，不联网也能扫 */
-const PAY_QR = require('../../assets/pay-qr.png');
+/** 作者本人的支付宝收款码，随包发出，不联网也能扫；码里装的就是 SPONSOR_PAY_URL */
+const PAY_QR = require('../../assets/pay-qr-alipay.png');
 
 type Step = 'amount' | 'pay' | 'done';
 
@@ -41,7 +42,13 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
   const [customOpen, setCustomOpen] = useState(false);
   const [customText, setCustomText] = useState('');
   const [focused, setFocused] = useState(false);
+  /** 付款这步是「刚打开了支付页」还是「在扫兜底码」，文案不一样 */
+  const [payLink, setPayLink] = useState(false);
+  /** 支付页没打开：留在金额这步就地提示，别把用户送进一个空白页 */
+  const [payError, setPayError] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 打开支付页是异步的，连点两下不要开出两个页面 */
+  const opening = useRef(false);
 
   // 关闭后重置，而且放在「已经不可见」之后再做：
   // 若在 onClose 里立刻重置，fade 出去的那几帧会闪一下第 1 步的内容。
@@ -51,6 +58,8 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
     setCustomOpen(false);
     setCustomText('');
     setFocused(false);
+    setPayLink(false);
+    setPayError(false);
     if (closeTimer.current) {
       clearTimeout(closeTimer.current);
       closeTimer.current = null;
@@ -87,6 +96,24 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
       closeTimer.current = null;
       onClose();
     }, CLOSE_AFTER_SEND_MS);
+  };
+
+  const handlePayPress = async () => {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      const result = await openPayPage();
+      if (result === 'failed') {
+        setPayError(true);
+        return;
+      }
+      // 'opened' 进付款页那步；'unconfigured' 也进，只是文案落在扫码上
+      setPayError(false);
+      setPayLink(result === 'opened');
+      setStep('pay');
+    } finally {
+      opening.current = false;
+    }
   };
 
   return (
@@ -185,8 +212,9 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: payDisabled }}
+                  accessibilityLabel={`去支付，赞助 ${amount} 元：打开支付页面，没配链接就显示收款码`}
                   disabled={payDisabled}
-                  onPress={() => setStep('pay')}
+                  onPress={() => void handlePayPress()}
                   style={({ pressed }) => [
                     styles.primaryBtn,
                     payDisabled && styles.primaryBtnOff,
@@ -197,22 +225,52 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
                     去支付
                   </Text>
                 </Pressable>
+
+                {payError ? (
+                  <View style={styles.errorRow}>
+                    <Text style={styles.errorText}>打开支付页失败，可以先扫下面的码</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                accessibilityLabel="展开支付宝收款码"
+                      onPress={() => {
+                        setPayLink(false);
+                        setStep('pay');
+                      }}
+                      hitSlop={10}
+                      style={styles.linkHit}
+                    >
+                      <Text style={styles.linkText}>展开二维码</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
               </>
             ) : null}
 
             {step === 'pay' ? (
               <>
                 <View style={styles.headerRow}>
-                  <Text style={styles.title}>扫码支付</Text>
+                  <Text style={styles.title}>{payLink ? '去付款页付款' : '扫码支付'}</Text>
                   <Text style={styles.headerAmount}>¥{amount}</Text>
                 </View>
 
-                {/* 收款码是作者本人的微信个人码，随包发出去，不联网也能扫 */}
+                {/*
+                  收款码是作者本人的微信个人码，随包发出去，不联网也能扫。
+                  微信个人码的编码不是 URL，没法用链接直接打开，所以它老老实实当兜底。
+                */}
                 <View style={styles.qrBox}>
-                  <Image source={PAY_QR} style={styles.qr} resizeMode="contain" />
+                  <Image
+                    source={PAY_QR}
+                    style={styles.qr}
+                    resizeMode="contain"
+                    accessibilityLabel="微信收款码，可长按保存后用微信扫"
+                  />
                 </View>
 
-                <Text style={styles.payHint}>用微信扫这个码，付完点下面</Text>
+                <Text style={styles.payHint}>
+                  {payLink
+                    ? '打不开付款页的话，也可以扫这个码'
+                    : '用微信扫这个码，付完点下面'}
+                </Text>
 
                 <Pressable
                   accessibilityRole="button"
@@ -223,7 +281,9 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.primaryText}>我已经支持了</Text>
+                  <Text style={styles.primaryText}>
+                    {payLink ? '付款完成，点这里' : '我已经支持了'}
+                  </Text>
                 </Pressable>
 
                 <Pressable
@@ -330,6 +390,19 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontSize: t.meta,
     color: colors.inkFaint,
+  },
+  /** 支付页打不开时的就地提示：红字 + 右边跟着扫码兜底入口 */
+  errorRow: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  errorText: {
+    flexShrink: 1,
+    fontSize: t.meta,
+    color: colors.danger,
   },
   primaryBtn: {
     marginTop: 20,
