@@ -94,7 +94,13 @@ export default function App() {
   const [data, setData] = useState<AppData | null>(null);
   /** 落盘：只有 commit 点过的改动才写；写失败会把提示翻到界面上，留一次重试 */
   const { markDirty, saveFailed, retry: retrySave } = usePersistData(data);
-  const [tab, setTab] = useState<Tab>('week');
+  // 设计验收用：`&settings=1` / `&todos=1` 直接开对应页签，省得每次手点（发布版恒为 week）
+  const [tab, setTab] = useState<Tab>(() => {
+    if (!demoRequested()) return 'week';
+    if (demoFlag('settings')) return 'settings';
+    if (demoFlag('todos')) return 'todos';
+    return 'week';
+  });
   const [week, setWeek] = useState(1);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);

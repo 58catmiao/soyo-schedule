@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { colors, type as t } from '../theme';
+import { tick } from '../click';
 
 /**
  * 课前提醒的提前量旋钮。
@@ -108,6 +109,8 @@ export function LeadDial({
     (nextIndex: number) => {
       if (nextIndex === indexRef.current) return;
       const dir = nextIndex > indexRef.current ? 1 : -1;
+      // 跨一档就「咔哒」一下：转动过程中每格都响，停下来就没有 —— 手感才像棘轮
+      tick();
       indexRef.current = nextIndex;
       setIndex(nextIndex);
       // 换数字时上下轻微位移一下

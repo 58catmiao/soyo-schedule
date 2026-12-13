@@ -236,7 +236,7 @@ export function SettingsScreen({
           <View style={styles.kvRight}>
             <Pressable
               onPress={() => onShiftStart(-7)}
-              hitSlop={4}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="起始日往前一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
@@ -246,7 +246,7 @@ export function SettingsScreen({
             <Text style={styles.kvValue}>{semester.startDate}</Text>
             <Pressable
               onPress={() => onShiftStart(7)}
-              hitSlop={4}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="起始日往后一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
@@ -260,22 +260,22 @@ export function SettingsScreen({
           <View style={styles.kvRight}>
             <Pressable
               onPress={() => onChangeWeeks(-1)}
-              hitSlop={4}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="减少一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.stepBtnText}>−</Text>
+              <Text style={styles.stepGlyph}>−</Text>
             </Pressable>
             <Text style={styles.kvValue}>{semester.totalWeeks} 周</Text>
             <Pressable
               onPress={() => onChangeWeeks(1)}
-              hitSlop={4}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="增加一周"
               style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
             >
-              <Text style={styles.stepBtnText}>+</Text>
+              <Text style={styles.stepGlyph}>+</Text>
             </Pressable>
           </View>
         </View>
@@ -466,18 +466,28 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   stepBtn: {
-    // 22dp 高的胶囊手指根本压不住：先撑到 44dp，外面再挂 4dp hitSlop 兜底
-    minWidth: 44,
-    minHeight: 44,
-    paddingHorizontal: 10,
+    // 视觉上是个 28dp 的小胶囊/小圆：之前为了够得着把按钮本身撑到 44dp，
+    // 结果四块大白疙瘩怼在日期和「20 周」旁边，字又只有 11px，看着像空按钮。
+    // 够手的是外面的 hitSlop（28 + 8×2 = 44），按钮自己不该长那么大。
+    minWidth: 28,
+    height: 28,
+    paddingHorizontal: 8,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface,
+    // 浅主色底 + 细主色边：一眼是「可以加减」的控件，不是输入框
+    backgroundColor: colors.primarySoft,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.lineStrong,
+    borderColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBtnText: { fontSize: t.micro, color: colors.primaryInk, fontWeight: '600' },
+  stepBtnText: {
+    fontSize: 12,
+    color: colors.primaryInk,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  /** −/＋ 这种纯符号：字大一号才撑得住 28dp 的圈子 */
+  stepGlyph: { fontSize: 16, lineHeight: 18, color: colors.primaryInk, fontWeight: '600' },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
