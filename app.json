@@ -2,7 +2,7 @@
   "expo": {
     "name": "soyo",
     "slug": "soyo",
-    "version": "1.12.4",
+    "version": "1.12.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.soyo.timetable",
-      "versionCode": 36,
+      "versionCode": 37,
       "adaptiveIcon": {
         "backgroundColor": "#78AB5F",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -64,7 +64,8 @@
             }
           ]
         }
-      ]
+      ],
+      "expo-audio"
     ]
   }
 }
