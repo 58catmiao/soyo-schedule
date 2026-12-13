@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Course, Parity, PARITY_LABELS, Semester, WEEKDAY_LABELS, Weekday, WEEKDAYS } from '../types';
-import { describeWeeks, expandWeeks } from '../schedule';
+import { describeWeeks, expandWeeks, formatWeeks, isRegularWeeks } from '../schedule';
 import { backdropDim, colors, coursePalette, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
@@ -87,11 +87,33 @@ export function AddCourseSheet({
   const [weekEnd, setWeekEnd] = useState(semester.totalWeeks);
   const [parity, setParity] = useState<Parity>('all');
   const [colorIndex, setColorIndex] = useState(0);
+  /**
+   * 编辑导入的课时原样留着的周次。
+   * 「起止 + 单双」表达不了带缺口的周次（导入是按每次实际上课日记的），
+   * 以前一打开编辑就被 expandWeeks 抹成连续周次，只改个教室也会凭空多出假期周的课块。
+   */
+  const [keptWeeks, setKeptWeeks] = useState<number[] | null>(null);
+  /** 用户动过起止 / 单双周没有：动了才按规则重算，没动就照原样保存 */
+  const [weeksTouched, setWeeksTouched] = useState(false);
+  /** 就地报错：缺哪一项、提示挂在哪个字段下面 */
+  const [error, setError] = useState<{ field: 'name' | 'weeks'; text: string } | null>(null);
+
+  /**
+   * 色板。编辑导入的课时它的颜色可能不在色板里，
+   * 以前用 indexOf 找不到就落到 0，一保存整门课变浅蓝 —— 把原色补在最后一格保住它。
+   */
+  const palette = useMemo(() => {
+    const extra =
+      initial?.color && !coursePalette.includes(initial.color) ? [initial.color] : [];
+    return [...coursePalette, ...extra];
+  }, [initial]);
 
   useEffect(() => {
     if (!visible) return;
+    setError(null);
     if (initial) {
-      const weeks = describeWeeks(initial.weeks);
+      const kept = [...new Set(initial.weeks)].sort((a, b) => a - b);
+      const weeks = describeWeeks(kept);
       setName(initial.name);
       setTeacher(initial.teacher ?? '');
       setLocation(initial.location ?? '');
@@ -101,7 +123,9 @@ export function AddCourseSheet({
       setWeekStart(weeks.startWeek);
       setWeekEnd(weeks.endWeek);
       setParity(weeks.parity);
-      setColorIndex(Math.max(0, coursePalette.indexOf(initial.color)));
+      setKeptWeeks(kept);
+      setWeeksTouched(false);
+      setColorIndex(Math.max(0, palette.indexOf(initial.color)));
       return;
     }
     setName('');
@@ -116,14 +140,20 @@ export function AddCourseSheet({
     setWeekStart(1);
     setWeekEnd(semester.totalWeeks);
     setParity('all');
+    setKeptWeeks(null);
+    setWeeksTouched(false);
     setColorIndex(0);
-  }, [visible, semester.totalWeeks, semester.periods.length, initial, prefill]);
+  }, [visible, semester.totalWeeks, semester.periods.length, initial, prefill, palette]);
 
-  const weeks = useMemo(
+  const ruleWeeks = useMemo(
     () => expandWeeks(weekStart, weekEnd, parity),
     [weekStart, weekEnd, parity]
   );
+  // 没动过起止 / 单双周就照原样存；动了才按新规则重算（这是用户明确要换周次）
+  const weeks = keptWeeks && !weeksTouched ? keptWeeks : ruleWeeks;
   const weekSet = useMemo(() => new Set(weeks), [weeks]);
+  // 缺口周次：要提示「存的是实际周次」，别让表单里那对起止周冒充真相
+  const irregular = keptWeeks !== null && !weeksTouched && !isRegularWeeks(keptWeeks);
 
   const spanStart = Math.min(periodStart, periodEnd);
   const spanEnd = Math.max(periodStart, periodEnd);
@@ -146,7 +176,15 @@ export function AddCourseSheet({
   const canSave = name.trim().length > 0 && weeks.length > 0;
 
   const submit = () => {
-    if (!canSave) return;
+    if (name.trim().length === 0) {
+      setError({ field: 'name', text: '课程名称还没填。' });
+      return;
+    }
+    if (weeks.length === 0) {
+      setError({ field: 'weeks', text: '周次是空的：起止周至少各留一周，或者换回「每周」。' });
+      return;
+    }
+    setError(null);
     onSave({
       // 时间戳到毫秒也可能撞（快速连点两下），带一截随机后缀才稳
       id: initial?.id ?? `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -157,7 +195,8 @@ export function AddCourseSheet({
       periodStart: Math.min(periodStart, periodEnd),
       periodEnd: Math.max(periodStart, periodEnd),
       weeks,
-      color: coursePalette[colorIndex % coursePalette.length],
+      // 用的是这一屏的 palette（可能比色板多一格原色），不是常量 coursePalette
+      color: palette[colorIndex % palette.length],
       note: initial?.note,
     });
   };
@@ -188,12 +227,16 @@ export function AddCourseSheet({
             <Text style={styles.fieldLabel}>课程名称</Text>
             <TextInput
               value={name}
-              onChangeText={setName}
+              onChangeText={(value) => {
+                setName(value);
+                if (error?.field === 'name') setError(null);
+              }}
               placeholder="例如 高等数学 A"
               placeholderTextColor={colors.textTertiary}
-              style={styles.input}
+              style={[styles.input, error?.field === 'name' && styles.inputError]}
               autoFocus
             />
+            {error?.field === 'name' ? <Text style={styles.errorText}>{error.text}</Text> : null}
 
             <View style={styles.twoCols}>
               <View style={styles.col}>
@@ -241,14 +284,40 @@ export function AddCourseSheet({
 
             <Text style={styles.fieldLabel}>周次</Text>
             <View style={styles.stepperRow}>
-              <Stepper label="从" value={weekStart} min={1} max={semester.totalWeeks} suffix=" 周" onChange={setWeekStart} />
-              <Stepper label="到" value={weekEnd} min={1} max={semester.totalWeeks} suffix=" 周" onChange={setWeekEnd} />
+              <Stepper
+                label="从"
+                value={weekStart}
+                min={1}
+                max={semester.totalWeeks}
+                suffix=" 周"
+                onChange={(value) => {
+                  setWeekStart(value);
+                  setWeeksTouched(true);
+                  setError(null);
+                }}
+              />
+              <Stepper
+                label="到"
+                value={weekEnd}
+                min={1}
+                max={semester.totalWeeks}
+                suffix=" 周"
+                onChange={(value) => {
+                  setWeekEnd(value);
+                  setWeeksTouched(true);
+                  setError(null);
+                }}
+              />
             </View>
             <View style={styles.chipRow}>
               {(['all', 'odd', 'even'] as Parity[]).map((p) => (
                 <Pressable
                   key={p}
-                  onPress={() => setParity(p)}
+                  onPress={() => {
+                    if (p !== parity) setWeeksTouched(true);
+                    setParity(p);
+                    setError(null);
+                  }}
                   style={[styles.chip, parity === p && styles.chipActive]}
                 >
                   <Text style={[styles.chipText, parity === p && styles.chipTextActive]}>
@@ -260,7 +329,7 @@ export function AddCourseSheet({
 
             <Text style={styles.fieldLabel}>颜色</Text>
             <View style={styles.swatchRow}>
-              {coursePalette.map((c, i) => (
+              {palette.map((c, i) => (
                 <Pressable
                   key={c}
                   onPress={() => setColorIndex(i)}
@@ -272,11 +341,22 @@ export function AddCourseSheet({
                 />
               ))}
             </View>
+            {palette.length > coursePalette.length ? (
+              <Text style={styles.hint}>
+                最后一格是这门课本来的颜色（导入时分的，不在色板里），换掉就找不回来了。
+              </Text>
+            ) : null}
 
             <Text style={styles.hint}>
               共 {weeks.length} 次课
-              {weeks.length > 0 ? `（第 ${weeks[0]}–${weeks[weeks.length - 1]} 周）` : ''}
+              {weeks.length > 0 ? `（第 ${formatWeeks(weeks)} 周）` : ''}
             </Text>
+            {irregular ? (
+              <Text style={styles.hintNote}>
+                这门课每次上课的日期不一样（导入时按实际上课日记的），现在按原周次保存；动了上面的起止周或单双周才会重算。
+              </Text>
+            ) : null}
+            {error?.field === 'weeks' ? <Text style={styles.errorText}>{error.text}</Text> : null}
 
             {conflicts.length > 0 ? (
               <View style={styles.conflictBox}>
@@ -293,17 +373,17 @@ export function AddCourseSheet({
                     </Text>
                   );
                 })}
-                <Text style={styles.conflictHint}>仍可保存，两门课程将重叠显示。</Text>
+                <Text style={styles.conflictHint}>仍可保存，两门课会并排挤在同一格。</Text>
               </View>
             ) : null}
 
+            {/* 不挂 disabled：点得动才提示得出缺什么；灰只是「还没填完」的视觉，不是拦路 */}
             <Pressable
               onPress={submit}
-              disabled={!canSave}
               style={({ pressed }) => [
                 styles.saveBtn,
                 !canSave && styles.saveBtnDisabled,
-                pressed && canSave && styles.pressed,
+                pressed && styles.pressed,
               ]}
             >
               <Text style={styles.saveBtnText}>保存</Text>
@@ -363,6 +443,7 @@ const styles = StyleSheet.create({
     fontSize: t.bodyLg,
     color: colors.ink,
   },
+  inputError: { borderColor: colors.danger, backgroundColor: colors.dangerSoft },
   twoCols: { flexDirection: 'row', gap: 10 },
   col: { flex: 1 },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
@@ -422,6 +503,8 @@ const styles = StyleSheet.create({
   },
   swatchActive: { borderColor: colors.ink },
   hint: { fontSize: t.micro, color: colors.inkFaint, marginTop: 14 },
+  hintNote: { fontSize: t.micro, color: colors.primaryInk, marginTop: 8, lineHeight: 17 },
+  errorText: { fontSize: t.micro, color: colors.danger, marginTop: 6, lineHeight: 17 },
   conflictBox: {
     marginTop: 12,
     paddingVertical: 11,
@@ -440,7 +523,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveBtnDisabled: { backgroundColor: colors.lineStrong },
+  saveBtnDisabled: { backgroundColor: colors.disabled },
   saveBtnText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
   pressed: { opacity: 0.7 },
 });

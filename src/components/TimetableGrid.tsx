@@ -49,6 +49,60 @@ export function TimetableGrid({
   const periods = semester.periods;
   const blocks = useMemo(() => coursesInWeek(courses, week), [courses, week]);
 
+  /**
+   * 同一格里可能排着两门课（教务系统真有，用户也说过「两门课撞一起」）。
+   *
+   * 早先所有课块同宽绝对定位、后画的整块盖住先画的，于是表单里那句
+   * 「两门课程将重叠显示」是句空话 —— 用户永远看不见第二门。这里把同一天里
+   * 会相交的课块分道，按道数平分列宽并排，两门课就都看得见了。
+   */
+  const placed = useMemo(() => {
+    const byDay = new Map<number, Course[]>();
+    blocks.forEach((course) => {
+      const list = byDay.get(course.weekday) ?? [];
+      list.push(course);
+      byDay.set(course.weekday, list);
+    });
+    const out: { course: Course; lane: number; lanes: number }[] = [];
+    byDay.forEach((list) => {
+      const sorted = [...list].sort(
+        (a, b) => a.periodStart - b.periodStart || a.periodEnd - b.periodEnd
+      );
+      // 先切成互不相接的簇：只有真会撞的那几块要分道，同一天其它的课块照旧占满整格
+      let cluster: Course[] = [];
+      let clusterEnd = 0;
+      const flush = () => {
+        if (cluster.length === 0) return;
+        const lanes: Course[][] = [];
+        const laneOf = new Map<string, number>();
+        cluster.forEach((course) => {
+          let index = lanes.findIndex(
+            (lane) => lane[lane.length - 1].periodEnd < course.periodStart
+          );
+          if (index < 0) {
+            lanes.push([course]);
+            index = lanes.length - 1;
+          } else {
+            lanes[index].push(course);
+          }
+          laneOf.set(course.id, index);
+        });
+        cluster.forEach((course) => {
+          out.push({ course, lane: laneOf.get(course.id) ?? 0, lanes: lanes.length });
+        });
+        cluster = [];
+        clusterEnd = 0;
+      };
+      sorted.forEach((course) => {
+        if (cluster.length > 0 && course.periodStart > clusterEnd) flush();
+        cluster.push(course);
+        clusterEnd = Math.max(clusterEnd, course.periodEnd);
+      });
+      flush();
+    });
+    return out;
+  }, [blocks]);
+
   return (
     <View style={styles.card}>
       <View
@@ -103,13 +157,19 @@ export function TimetableGrid({
             </View>
           ))}
 
-          {blocks.map((course) => {
+          {placed.map(({ course, lane, lanes }) => {
             const top = (course.periodStart - 1) * CELL_H;
             // 数据万一写反（periodEnd < periodStart），也照着至少一节的高度画，
             // 别算出负高度让课块直接消失
             const span = Math.max(1, course.periodEnd - course.periodStart + 1);
             const height = span * CELL_H;
-            const left = LABEL_W + (course.weekday - 1) * dayW;
+            // 与格线留 1px 的边，分道后每道再留 1px 缝，才看得出是两块而不是一块变窄
+            const inner = dayW - 2;
+            const colW = inner / lanes;
+            const left = LABEL_W + (course.weekday - 1) * dayW + 1 + lane * colW;
+            const width = lanes > 1 ? Math.max(12, colW - 1) : inner;
+            // 半格宽的课块放不下地点和老师，硬塞只会变成「材-4…」，干脆只留课名
+            const narrow = lanes > 1;
             const periodsText =
               course.periodStart === course.periodEnd
                 ? `第 ${course.periodStart} 节`
@@ -127,30 +187,34 @@ export function TimetableGrid({
                 accessibilityRole="button"
                 accessibilityLabel={`${course.name}，周${WEEKDAY_LABELS[course.weekday]}，${periodsText}${
                   text.room ? `，${text.room}` : ''
-                }${text.teacher ? `，${text.teacher}` : ''}`}
+                }${text.teacher ? `，${text.teacher}` : ''}${narrow ? '，与另一门课同时段' : ''}`}
                 onPress={() => onPressCourse(course)}
                 onLongPress={() => onLongPressCourse(course)}
                 style={({ pressed }) => [
                   styles.block,
+                  narrow && styles.blockNarrow,
                   {
                     top: top + 1,
                     height: height - 2,
-                    left: left + 1,
-                    width: dayW - 2,
+                    left,
+                    width,
                     backgroundColor: course.color,
                   },
                   pressed && styles.blockPressed,
                 ]}
               >
-                <Text numberOfLines={text.nameLines} style={styles.blockName}>
+                <Text
+                  numberOfLines={text.nameLines}
+                  style={[styles.blockName, narrow && styles.blockNameNarrow]}
+                >
                   {course.name}
                 </Text>
-                {text.room ? (
+                {!narrow && text.room ? (
                   <Text numberOfLines={1} style={styles.blockMeta}>
                     {text.room}
                   </Text>
                 ) : null}
-                {text.teacher ? (
+                {!narrow && text.teacher ? (
                   <Text numberOfLines={1} style={styles.blockMeta}>
                     {text.teacher}
                   </Text>
@@ -246,6 +310,20 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   blockPressed: { opacity: 0.72 },
+  /**
+   * 半格宽的课块：左右内边距压到 1，两列并排时还能塞下两个汉字（3 的话一行只剩一个字，
+   * 「大学体育」会变成竖排的「大/学/体/育」）。
+   */
+  blockNarrow: {
+    paddingLeft: 0,
+    paddingRight: 0,
+    borderRadius: 6,
+  },
+  /** 半格宽的课名再小半号：24px 的格子里刚好塞下两个汉字，不再一字一行 */
+  blockNameNarrow: {
+    fontSize: 10,
+    letterSpacing: -0.4,
+  },
   /** 行高写死：courseText.planBlockText 是按这两个数算行数的，改一个就得改另一个 */
   blockName: {
     fontSize: 10.5,

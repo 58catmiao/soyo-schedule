@@ -238,8 +238,25 @@ export default function WebImportSheet({
     setDiag([]);
     setUsedSemester(undefined);
     setFailure(null);
+    setBusy(false);
     setUrl(LOGIN_URL);
   }, [stopScrape]);
+
+  /**
+   * 关掉导入页要连状态一起清。
+   *
+   * 这个弹层常驻挂载，reset() 原来只在「重新开始」和「应用」时跑：
+   * 上次抓到一半关掉、再打开时数据还在，还没抓就能把上一次的课表整份应用进去。
+   */
+  const handleClose = useCallback(() => {
+    reset();
+    onClose();
+  }, [onClose, reset]);
+
+  // 每次打开也先归零：兜住「点了系统返回键」这类没走关闭按钮的路径
+  useEffect(() => {
+    if (visible) reset();
+  }, [visible, reset]);
 
   const pushLog = useCallback((line: string) => {
     setLogs((prev) => {
@@ -403,11 +420,11 @@ export default function WebImportSheet({
       visible={visible}
       animationType="slide"
       transparent={false}
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <View style={[styles.root, { paddingTop: topPad }]}>
         <View style={styles.topBar}>
-          <Pressable onPress={onClose} hitSlop={10} style={styles.topBtn}>
+          <Pressable onPress={handleClose} hitSlop={10} style={styles.topBtn}>
             <Text style={styles.topBtnText}>关闭</Text>
           </Pressable>
           <Text style={styles.title}>网页导入</Text>
@@ -580,7 +597,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   applyBtnDisabled: {
-    backgroundColor: colors.lineStrong,
+    backgroundColor: colors.disabled,
   },
   applyText: {
     fontSize: 14,

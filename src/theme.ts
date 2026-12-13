@@ -47,6 +47,13 @@ export const colors = {
   primaryInk: '#B33A18',
   primarySoft: '#F7E0D6',
   onPrimary: '#FFFFFF',
+  /**
+   * 禁用态的实色底。
+   *
+   * 早先用 lineStrong（#B9C7D6）配白字，实测只有 1.72:1，字基本看不见、像按钮坏了。
+   * 这个灰配白字 5:1，一眼是「暂时不能按」而不是「显示错乱」。
+   */
+  disabled: '#63717F',
   /** 链接、图表、大字强调 */
   link: '#2B6CB0',
   linkSoft: '#DEEAF7',
@@ -203,14 +210,5 @@ export function courseAccent(hex: string): string {
   return `#${toHex(out[0])}${toHex(out[1])}${toHex(out[2])}`;
 }
 
-/** 课块底色：淡而可辨，压在柔光底上都能认出是哪门课 */
-export const coursePalette: string[] = [
-  '#D9E6F8',
-  '#FAD9D8',
-  '#D5EDDD',
-  '#FBEFC6',
-  '#E4DCF8',
-  '#FADCC6',
-  '#CFEDEC',
-  '#E7E2D4',
-];
+/** 课块底色挪到 palette.ts：导入归并也要用，那里不能拖进 react-native */
+export { coursePalette } from './palette';

@@ -72,9 +72,12 @@ export function skinFor(date: Date, semester?: Semester): Skin {
   const week = semester ? weekOfDate(date, semester) : 0;
   const totalWeeks = semester?.totalWeeks ?? 20;
 
-  if (week > 0 && week >= Math.max(1, totalWeeks - 2)) return SKINS.final;
+  // 学期结束后 weekOfDate 照常往上数（开学 9-01、18 周的学期，1 月下旬已经数到第 21 周），
+  // 少了上界就会从期末一直撑到下次开学：整个寒假停在「期末」、整个暑假停在「期中」。
+  const inTerm = week > 0 && week <= totalWeeks;
+  if (inTerm && week >= Math.max(1, totalWeeks - 2)) return SKINS.final;
   if (isWinter) return SKINS.winter;
-  if (week >= 4) return SKINS.mid;
+  if (inTerm && week >= 4) return SKINS.mid;
   return SKINS.start;
 }
 

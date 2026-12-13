@@ -103,6 +103,32 @@ export function describeWeeks(weeks: number[]): {
   return { startWeek, endWeek, parity: 'all' };
 }
 
+/**
+ * 显式周次 → 「1–4、6、8–16」这种紧凑写法。
+ *
+ * 导入来的课按「每次实际上课的日期」记周次，遇放假就缺一块，
+ * 这时「第 1–16 周 每周」是句假话，得把真实周次列出来。
+ */
+export function formatWeeks(weeks: number[]): string {
+  const sorted = [...new Set(weeks)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    let end = i;
+    while (end + 1 < sorted.length && sorted[end + 1] === sorted[end] + 1) end += 1;
+    parts.push(end > i ? `${sorted[i]}–${sorted[end]}` : `${sorted[i]}`);
+    i = end;
+  }
+  return parts.join('、');
+}
+
+/** 这串周次能不能被「起止 + 单双」完整表达；不能就说明它是不规则的（多半是导入来的） */
+export function isRegularWeeks(weeks: number[]): boolean {
+  const described = describeWeeks(weeks);
+  const expanded = expandWeeks(described.startWeek, described.endWeek, described.parity);
+  const set = new Set(weeks);
+  return expanded.length === set.size && expanded.every((w) => set.has(w));
+}
+
 /** 该周要上的课 */
 export function coursesInWeek(courses: Course[], week: number): Course[] {
   return courses.filter((c) => c.weeks.includes(week));

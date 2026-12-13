@@ -7,6 +7,7 @@
 import { type Course, type Semester } from '../types';
 import { mondayOf, parseISODate, toISODate, weekdayOf } from '../schedule';
 import { DEFAULT_PERIODS } from '../seed';
+import { coursePalette } from '../palette';
 import {
   type CapturedMessage,
   type CapturedRow,
@@ -160,22 +161,12 @@ export function applyCaptured(
     return a.course.name.localeCompare(b.course.name, 'zh-Hans-CN');
   });
 
-  const palette = [
-    '#DCE9FF',
-    '#FDE2E4',
-    '#D8F3DC',
-    '#FFF1C1',
-    '#E9D8FD',
-    '#FFE4CC',
-    '#CFF4F4',
-    '#EDE7DC',
-  ];
-
   const courses = sorted.map((draft, index) => ({
     ...draft.course,
     teacher: [...draft.teachers].join('、') || draft.course.teacher,
     weeks: [...draft.weeks].sort((a, b) => a - b),
-    color: palette[index % palette.length],
+    // 和手动新增共用同一份色板，编辑时 coursePalette.indexOf 才找得到原来的颜色
+    color: coursePalette[index % coursePalette.length],
   }));
 
   return { semester, courses, rowCount: rows.length };

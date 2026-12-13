@@ -112,6 +112,10 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
   const grabDx = useRef(0);
   /** 换周后需要把位移复位（放到 layout 阶段做，避免中间帧） */
   const resetPending = useRef(false);
+  /** 连点箭头已经点过、还没落地的周数（负数是往回翻） */
+  const queuedRef = useRef(0);
+  /** 这一段滑动落地时提交几周：手势是 ±1，连点箭头是累计值 */
+  const commitRef = useRef(0);
 
   // 每帧把真实位移记下来，这样中途再抓住轨道也不会跳
   useEffect(() => {
@@ -143,6 +147,8 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
     const target = Math.min(Math.max(1, week), semester.totalWeeks);
     if (target === centerWeek) return;
     tx.stopAnimation();
+    queuedRef.current = 0;
+    commitRef.current = 0;
     setCenterWeek(target);
     tx.setValue(-width);
     posRef.current = -width;
@@ -172,7 +178,11 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
         useNativeDriver: false,
       }).start(({ finished }) => {
         if (!finished || dir === 0) return;
-        const nextWeek = center + dir;
+        // 轨道只有三页，动画一次顶多滑一格；连点的其余周数在这里一次补上
+        const jump = commitRef.current || dir;
+        commitRef.current = 0;
+        queuedRef.current = 0;
+        const nextWeek = Math.min(Math.max(1, center + jump), total);
         // 内容先换、位移在 layout 阶段复位 —— 同一帧内完成，看不到接缝
         resetPending.current = true;
         setCenterWeek(nextWeek);
@@ -206,9 +216,17 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
 
   const step = useCallback(
     (dir: -1 | 1) => {
-      const next = centerRef.current + dir;
-      if (next < 1 || next > totalRef.current) nudge(dir);
-      else settle(dir, 0);
+      // 上一次滑动还没落地时，centerRef 仍是旧值：把已经排队的周数一起算进去，
+      // 否则连点的第二下会被吞掉（看起来「点两下只翻一周」）。
+      const target = centerRef.current + queuedRef.current + dir;
+      if (target < 1 || target > totalRef.current) {
+        // 已经到头：只有完全没排队时才回弹，排队中就让它把已点的部分落地
+        if (queuedRef.current === 0) nudge(dir);
+        return;
+      }
+      queuedRef.current += dir;
+      commitRef.current = queuedRef.current;
+      settle(dir, 0);
     },
     [nudge, settle]
   );
@@ -233,6 +251,9 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
         onPanResponderGrant: (_e, g) => {
           // 可能正停在上一段动画里，停住再从当前位置接着跟手
           tx.stopAnimation();
+          // 手一接管，连点排的队就作废：位置以真实位移为准
+          queuedRef.current = 0;
+          commitRef.current = 0;
           startPos.current = posRef.current;
           // 接管发生在划出去十几像素之后，把这部分扣掉才是真正的「跟手」
           grabDx.current = g.dx;

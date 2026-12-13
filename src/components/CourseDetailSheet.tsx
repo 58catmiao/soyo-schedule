@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Course, Semester, WEEKDAY_LABELS } from '../types';
-import { describeWeeks } from '../schedule';
+import { describeWeeks, formatWeeks, isRegularWeeks } from '../schedule';
 import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
@@ -51,8 +51,10 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
   const weeks = describeWeeks(course.weeks);
   const parityWord =
     weeks.parity === 'odd' ? '单周' : weeks.parity === 'even' ? '双周' : '每周';
-  const weeksText =
-    weeks.startWeek === weeks.endWeek
+  // 导入来的课周次带缺口，「起止 + 单双」说出来是假的：有缺口就把真实周次列出来
+  const weeksText = !isRegularWeeks(course.weeks)
+    ? `第 ${formatWeeks(course.weeks)} 周　不规则`
+    : weeks.startWeek === weeks.endWeek
       ? `第 ${weeks.startWeek} 周`
       : `第 ${weeks.startWeek}–${weeks.endWeek} 周　${parityWord}`;
 
