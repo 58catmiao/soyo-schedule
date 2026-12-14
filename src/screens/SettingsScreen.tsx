@@ -32,6 +32,10 @@ function sourceLabel(source: UpdateSource | null | undefined): string {
 interface Props {
   semester: Semester;
   courseCount: number;
+  /** 设置页现在是不是正在看的那一页（三个页签常驻挂载，靠它触发进页时刷新） */
+  active: boolean;
+  /** 网页导入弹层开着时先别读诊断，等关掉（importOpen 变 false）再读最新的 */
+  importOpen: boolean;
   /**
    * 课表为空时主控传 true：回顾页翻不出任何数字，入口留着只会点进去看空屏。
    * 不传按「有课」处理，调用方不必为旧场景补一个 false。
@@ -116,6 +120,8 @@ function ActionRow({
 export function SettingsScreen({
   semester,
   courseCount,
+  active,
+  importOpen,
   recapDisabled = false,
   prefs,
   permission,
@@ -154,7 +160,9 @@ export function SettingsScreen({
   const permissionLabel = notifyOk && alarmOk ? '均已开启' : '有未开启项';
 
   useEffect(() => {
+    if (!active || importOpen) return undefined;
     let cancelled = false;
+    setLogNote('');
     void (async () => {
       const entry = await loadImportLog();
       if (!cancelled) setImportLog(entry);
@@ -162,7 +170,7 @@ export function SettingsScreen({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [active, importOpen]);
 
   // 「再点一次」会自己失效：不设时限的话，隔很久手滑点到同一个位置也会清空。
   useEffect(() => {
@@ -172,7 +180,10 @@ export function SettingsScreen({
   }, [clearArmed]);
 
   const handleExportLog = async () => {
-    const ok = await shareImportLog(importLog);
+    // 导出时现读一次最新记录：导入刚结束时页签可能一直没切过，别把上一份旧快照当现场发出去
+    const entry = await loadImportLog();
+    setImportLog(entry);
+    const ok = await shareImportLog(entry);
     setLogNote(ok ? '' : '无法打开分享，请稍后重试。');
   };
 

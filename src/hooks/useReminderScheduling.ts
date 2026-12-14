@@ -123,31 +123,39 @@ export function useReminderScheduling(
   const lastSignature = useRef<string>('');
   /** 上一次看到的精确闹钟状态：从「没有」变成「有」时，已排的非精确闹钟要重排 */
   const lastAlarmState = useRef<string | null>(null);
+  /** 每轮排期一个序号：新一轮一来，旧轮在下一个 await 之后就知道自己过期了 */
+  const scheduleSeq = useRef(0);
+  /** 排期串行队列：两轮 scheduleReminders 交错跑，各自的 cancelAll 会删掉对方刚排的提醒 */
+  const scheduleQueue = useRef<Promise<void>>(Promise.resolve());
 
   /**
    * 课表或提醒设置一变就重排通知。
    *
    * 只在原生端真做（网页版没有通知通道）。排期指纹没变的就不重复打扰系统。
+   * 排期是一串 await：旧的一轮既要能听见「你过期了」（每个 await 后查 stale），
+   * 又要排在下一轮前面跑完（队列），否则关了提醒 / 改了课表还会被旧轮补回旧提醒。
    */
   useEffect(() => {
     if (!data) return;
+    const seq = ++scheduleSeq.current;
     let cancelled = false;
+    const stale = () => cancelled || seq !== scheduleSeq.current;
 
-    (async () => {
+    const run = async () => {
+      if (stale()) return;
       if (!prefs.enabled) {
         await cancelAllReminders();
+        if (stale()) return;
         lastSignature.current = '';
-        if (!cancelled) {
-          setScheduledCount(0);
-          setNextReminderLabel(null);
-        }
+        setScheduledCount(0);
+        setNextReminderLabel(null);
         return;
       }
 
       // 这里只读、不申请：权限申请统一走首次引导和设置页，
       // 否则一改课表就可能蹦出系统弹窗，而且会和引导流程抢同一次请求。
       const snap = await readPermissions();
-      if (cancelled) return;
+      if (stale()) return;
       setPermissions(snap);
       if (snap.notifications !== 'unknown') setPermission(snap.notifications);
       if (
@@ -160,10 +168,8 @@ export function useReminderScheduling(
       }
       lastAlarmState.current = snap.exactAlarm;
       if (snap.notifications !== 'granted') {
-        if (!cancelled) {
-          setScheduledCount(null);
-          setNextReminderLabel(null);
-        }
+        setScheduledCount(null);
+        setNextReminderLabel(null);
         return;
       }
 
@@ -174,20 +180,18 @@ export function useReminderScheduling(
         weatherLine,
       });
 
-      if (!cancelled) {
-        const first = reminders[0];
-        if (first) {
-          // 标签要的是课名。以前是从标题里切「·」后面那截，结果切出来的是教室，
-          // 课名太长（教室里挪进正文）时干脆切成空的。按 courseId 回课表取名字才靠谱。
-          const course = data.courses.find((c) => c.id === first.courseId);
-          setNextReminderLabel(
-            `${first.fireAt.getMonth() + 1} 月 ${first.fireAt.getDate()} 日 ${formatTime(
-              first.fireAt
-            )} · ${course?.name ?? '上课'}`
-          );
-        } else {
-          setNextReminderLabel(null);
-        }
+      const first = reminders[0];
+      if (first) {
+        // 标签要的是课名。以前是从标题里切「·」后面那截，结果切出来的是教室，
+        // 课名太长（教室里挪进正文）时干脆切成空的。按 courseId 回课表取名字才靠谱。
+        const course = data.courses.find((c) => c.id === first.courseId);
+        setNextReminderLabel(
+          `${first.fireAt.getMonth() + 1} 月 ${first.fireAt.getDate()} 日 ${formatTime(
+            first.fireAt
+          )} · ${course?.name ?? '上课'}`
+        );
+      } else {
+        setNextReminderLabel(null);
       }
 
       const signature = reminderSignature(reminders);
@@ -196,14 +200,17 @@ export function useReminderScheduling(
       // 指纹要等真的排上了再记：先记账再排的话，一旦失败就再也不会重试，
       // 用户看着「已排 30 条」，其实一条都没进系统。
       try {
-        const count = await scheduleReminders(reminders);
+        const count = await scheduleReminders(reminders, stale);
+        if (stale()) return;
         lastSignature.current = signature;
-        if (!cancelled) setScheduledCount(count);
+        setScheduledCount(count);
       } catch {
         lastSignature.current = '';
-        if (!cancelled) setScheduledCount(null);
+        if (!stale()) setScheduledCount(null);
       }
-    })();
+    };
+
+    scheduleQueue.current = scheduleQueue.current.then(run, run);
 
     return () => {
       cancelled = true;

@@ -5,7 +5,7 @@
  */
 
 import { type Course, type Semester } from '../types';
-import { mondayOf, parseISODate, toISODate, weekdayOf } from '../schedule';
+import { mondayOf, toISODate, weekdayOf } from '../schedule';
 import { DEFAULT_PERIODS } from '../seed';
 import { coursePalette } from '../palette';
 import {
@@ -50,11 +50,49 @@ function stringOf(value: unknown): string {
   return '';
 }
 
+/**
+ * 记录里的日期：认 'YYYY-MM-DD'（尾巴带 ' 00:00:00' 也取日期部分）。
+ * 非法 / 不存在的日期（2026-02-31）返回 null —— 以前直接 parseISODate 出 Invalid Date，
+ * Boolean(Invalid Date) 还是 true，坏日期会一路传成 startDate 'NaN-NaN-NaN'、课程周次 NaN。
+ */
+function dateOfRow(value: unknown): Date | null {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(value ?? '').trim());
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]);
+  const date = new Date(year, month, day, 0, 0, 0, 0);
+  if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return null;
+  return date;
+}
+
+/** looksLikeRow 认蛇形也认驼峰，后面读取字段时得用同一套别名，不能只读蛇形。 */
+function rowStartUnit(row: CapturedRow): number {
+  return Number(row.start_unit ?? row.startUnit ?? row.start_period);
+}
+
+function rowEndUnit(row: CapturedRow): number {
+  return Number(row.end_unit ?? row.endUnit ?? row.end_period ?? row.start_unit ?? row.startUnit ?? row.start_period);
+}
+
+function rowCode(row: CapturedRow): string {
+  return stringOf(row.course_code) || stringOf(row.courseCode);
+}
+
+function rowName(row: CapturedRow): string {
+  return stringOf(row.course_name) || stringOf(row.courseName) || stringOf(row.name);
+}
+
+/** 同一条记录可能被重复抓到：课程 + 日期 + 起止节次才够区分。空字符串的 course_code 不能盖住课名。 */
+function rowKey(row: CapturedRow): string {
+  return `${rowCode(row) || rowName(row)}|${String(row.date ?? '').trim()}|${rowStartUnit(row)}|${rowEndUnit(row)}`;
+}
+
 /** 用抓到的记录推一个学期（没有学期接口时兜底）。 */
 export function semesterFromRows(rows: CapturedRow[]): Semester {
   const dates = rows
-    .map((row) => parseISODate(String(row.date)))
-    .filter((d): d is Date => Boolean(d));
+    .map((row) => dateOfRow(row.date))
+    .filter((d): d is Date => d !== null);
   if (dates.length === 0) {
     // 完全没日期就退回一个空学期，交给调用方判断
     return {
@@ -96,7 +134,7 @@ export function applyCaptured(
   semesterInput?: Semester,
 ): ApplyResult {
   const semester = semesterInput ?? semesterFromRows(rows);
-  const start = parseISODate(semester.startDate) ?? mondayOf(new Date());
+  const start = dateOfRow(semester.startDate) ?? mondayOf(new Date());
 
   interface Draft {
     course: Course;
@@ -107,17 +145,17 @@ export function applyCaptured(
   const drafts = new Map<string, Draft>();
 
   rows.forEach((row) => {
-    const date = parseISODate(String(row.date));
+    const date = dateOfRow(row.date);
     if (!date) return;
     const weekday = weekdayOf(date);
-    const periodStart = Number(row.start_unit);
-    const periodEnd = Number(row.end_unit);
+    const periodStart = rowStartUnit(row);
+    const periodEnd = rowEndUnit(row);
     if (!Number.isFinite(periodStart) || !Number.isFinite(periodEnd)) return;
 
     const room = stringOf(row.rooms);
     const teacher = stringOf(row.teachers);
-    const name = stringOf(row.course_name) || stringOf(row.course_code) || '未命名课程';
-    const code = stringOf(row.course_code) || name;
+    const name = rowName(row) || rowCode(row) || '未命名课程';
+    const code = rowCode(row) || name;
     // 归并键里不放教室：实验课同一个时段会分几周跑不同项目、换不同实验室，
     // 按教室拆的话课表上会叠出四五个「只盖一周」的色块，看着像没导进来。
     // 教室取第一次出现的那个，老师把出现过的都留着。
@@ -207,12 +245,10 @@ export function consumeMessage(
   }
 
   if (rows.length > 0) {
-    // 同一条记录可能被重复抓到，用 课程+日期+节次 去重
-    const seen = new Set(
-      next.rows.map((r) => `${r.course_code ?? r.course_name}|${r.date}|${r.start_unit}`),
-    );
+    // 同一条记录可能被重复抓到，用 课程+日期+起止节次 去重
+    const seen = new Set(next.rows.map(rowKey));
     const added = rows.filter((r) => {
-      const key = `${r.course_code ?? r.course_name}|${r.date}|${r.start_unit}`;
+      const key = rowKey(r);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -233,22 +269,26 @@ export function semesterFromCaptured(
 
   // 优先找「现在这个学期」：有 start_date 且能覆盖抓到的课
   const dated = captured
-    .map((s) => ({ info: s, start: parseISODate(String(s.start_date ?? '')) }))
-    .filter((item): item is { info: CapturedSemester; start: Date } => Boolean(item.start));
+    .map((s) => ({ info: s, start: dateOfRow(s.start_date) }))
+    .filter((item): item is { info: CapturedSemester; start: Date } => item.start !== null);
   if (dated.length === 0) return base;
 
   const firstDate = rows
-    .map((r) => parseISODate(String(r.date)))
-    .filter((d): d is Date => Boolean(d))
+    .map((r) => dateOfRow(r.date))
+    .filter((d): d is Date => d !== null)
     .sort((a, b) => a.getTime() - b.getTime())[0];
 
+  // 多学期按升序返回时，find 取到的是最早那个。要在「开学了还没期末」的候选里取开学最晚的。
+  const sorted = [...dated].sort((a, b) => a.start.getTime() - b.start.getTime());
   const chosen =
-    (firstDate && dated.find((item) => item.start <= firstDate)) ?? dated[0];
+    (firstDate
+      ? [...sorted].reverse().find((item) => item.start.getTime() <= firstDate.getTime())
+      : undefined) ?? sorted[0];
 
   const start = mondayOf(chosen.start);
   let lastWeek = base.totalWeeks;
   for (const row of rows) {
-    const date = parseISODate(String(row.date));
+    const date = dateOfRow(row.date);
     if (!date) continue;
     const week = weekOf(start, date);
     if (week > lastWeek) lastWeek = week;

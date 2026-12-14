@@ -158,10 +158,9 @@ export async function checkForUpdate(currentVersion: string): Promise<CheckResul
   });
 
   if (found.length === 0) {
-    if (settled.every((result) => result.status === 'rejected')) {
-      throw new Error('两个更新源都连不上');
-    }
-    return { update: null, source: null, latest: null };
+    // 404 也被 fetchJson 当成 null（「这个源没发过 release」）。两个源都拿不到版本号时
+    // 不能当「已是最新」——那会让 404 + 超时 显示成已是最新，还把 6 小时自动检查挡掉。
+    throw new Error('两个更新源都没有给出可用的版本信息');
   }
 
   // 版本高的在前；版本一样时 Gitee 在前（国内下载快）
@@ -179,6 +178,8 @@ export async function checkForUpdate(currentVersion: string): Promise<CheckResul
 
   const mirrors = found
     .slice(1)
+    // 只拿版本跟最高版相同的备用下载地址；别的版本（可能更旧）不能当兜底给安装器
+    .filter((item) => compareVersions(item.release.version, best.release.version) === 0)
     .map((item) => item.release.apkUrl)
     .filter((url): url is string => Boolean(url) && url !== best.release.apkUrl);
 

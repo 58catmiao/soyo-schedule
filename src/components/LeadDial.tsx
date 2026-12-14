@@ -159,8 +159,28 @@ export function LeadDial({
   // PanResponder 的手势回调只在拖动时执行，不会在渲染期读 ref；
   // 这里把对象建一次（useState 的惰性初始值），避免每次渲染都新建一组手势。
   // eslint-disable-next-line react-hooks/refs
-  const [pan] = useState(() =>
-    PanResponder.create({
+  const [pan] = useState(() => {
+    // 松手与手势被系统打断走同一条收尾：落到最近一档并把值交回父级。
+    // 以前 terminate 只清 dragRef，数字停在半路、存储还是旧值，两边对不上。
+    const settle = () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) return;
+      const stepAngle = (A1 - A0) / STEPS;
+      const landed = Math.round((Math.max(A0, Math.min(A1, degRef.current)) - A0) / stepAngle);
+      const target = angleOfIndex(landed);
+      Animated.spring(deg, {
+        toValue: target,
+        useNativeDriver: false,
+        stiffness: 150,
+        damping: 15,
+        mass: 1,
+      }).start();
+      degRef.current = target;
+      paintValue(landed);
+      onChangeRef.current(VALUES[landed]);
+    };
+    return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
@@ -192,29 +212,10 @@ export function LeadDial({
         setDeg(shown);
         paintValue(Math.round((raw - A0) / stepAngle));
       },
-      onPanResponderRelease: () => {
-        const drag = dragRef.current;
-        dragRef.current = null;
-        if (!drag) return;
-        const stepAngle = (A1 - A0) / STEPS;
-        const landed = Math.round((Math.max(A0, Math.min(A1, degRef.current)) - A0) / stepAngle);
-        const target = angleOfIndex(landed);
-        Animated.spring(deg, {
-          toValue: target,
-          useNativeDriver: false,
-          stiffness: 150,
-          damping: 15,
-          mass: 1,
-        }).start();
-        degRef.current = target;
-        paintValue(landed);
-        onChangeRef.current(VALUES[landed]);
-      },
-      onPanResponderTerminate: () => {
-        dragRef.current = null;
-      },
-    })
-  );
+      onPanResponderRelease: settle,
+      onPanResponderTerminate: settle,
+    });
+  });
 
   const rotate = deg.interpolate({ inputRange: [-180, 180], outputRange: ['-180deg', '180deg'] });
   const minutes = VALUES[index];

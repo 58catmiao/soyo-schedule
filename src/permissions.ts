@@ -53,12 +53,13 @@ export async function readPermissions(): Promise<PermissionSnapshot> {
     return { notifications: 'unsupported', exactAlarm: 'unsupported' };
   }
 
-  let notifications: PermissionState = 'denied';
+  let notifications: PermissionSnapshot['notifications'] = 'denied';
   try {
     const res = await Notifications.getPermissionsAsync();
     notifications = res.granted ? 'granted' : 'denied';
   } catch {
-    notifications = 'unsupported';
+    // 读不到 ≠ 系统不需要：标成 unknown，界面才会说「待确认」而不是「均已开启」
+    notifications = 'unknown';
   }
 
   if (Platform.OS !== 'android') {

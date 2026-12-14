@@ -130,15 +130,21 @@ function reminderContent(title: string, body: string, data: Record<string, unkno
  * 课表一变（加课/删课/改周次），旧的排期就全错了，增量维护只会留一堆幽灵提醒；
  * 反正条数不多，整体重排最不容易出错。
  */
-export async function scheduleReminders(reminders: Reminder[]): Promise<number> {
+export async function scheduleReminders(
+  reminders: Reminder[],
+  /** 这一轮还作不作数：过期了就别再 cancelAll / 继续往里塞（返回 false 就停） */
+  stillWanted?: () => boolean
+): Promise<number> {
   if (!isNotificationSupported()) return 0;
 
   // channel 不存在的话 Android 会直接把这条通知丢掉，排期前必须确保它已经建好
   await ensureChannel();
+  if (stillWanted && !stillWanted()) return 0;
   await Notifications.cancelAllScheduledNotificationsAsync();
 
   let scheduled = 0;
   for (const reminder of reminders) {
+    if (stillWanted && !stillWanted()) break;
     if (reminder.fireAt.getTime() <= Date.now()) continue;
     try {
       await Notifications.scheduleNotificationAsync({

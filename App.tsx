@@ -603,6 +603,8 @@ export default function App() {
           <SettingsScreen
             semester={semester}
             courseCount={courses.length}
+            active={tab === 'settings'}
+            importOpen={webImportVisible}
             prefs={prefs}
             permission={permission}
             permissions={permissions}

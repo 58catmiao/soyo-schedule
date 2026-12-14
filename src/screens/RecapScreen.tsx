@@ -8,7 +8,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -115,13 +114,31 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
       }
       const captured = await shot.captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
       const { File, Paths } = await import('expo-file-system');
-      const target = new File(Paths.cache, 'soyo-recap.png');
-      if (target.exists) target.delete();
-      await new File(captured).copy(target);
-      // 安卓的 Share 只认 message、iOS 认 url，字段不同是原生实现分家
-      await Share.share(
-        Platform.OS === 'ios' ? { url: target.uri } : { message: `我的学期回顾 · ${target.uri}` }
-      );
+      try {
+        const target = new File(Paths.cache, 'soyo-recap.png');
+        if (target.exists) target.delete();
+        await new File(captured).copy(target);
+        // 安卓的 Share.share 只发 text/plain，带不上图片；图片要走 expo-sharing 的
+        // FileProvider content:// 分享面板（iOS 同一个入口，顺带保留「存到相册」）。
+        const Sharing = await import('expo-sharing');
+        if (!(await Sharing.isAvailableAsync())) {
+          setSaveHint('这台设备不支持分享图片，截屏也能发');
+          return;
+        }
+        await Sharing.shareAsync(target.uri, {
+          mimeType: 'image/png',
+          UTI: 'public.png',
+          dialogTitle: '分享我的学期回顾',
+        });
+      } finally {
+        // view-shot 每次 captureRef 都在缓存里落一个新的临时文件，复制完就删，别让它越堆越多
+        try {
+          const temp = new File(captured);
+          if (temp.exists) temp.delete();
+        } catch {
+          // 删不掉不影响这次分享，下次清缓存会被带走
+        }
+      }
     } catch {
       setSaveHint('生成失败，截屏也能发');
     } finally {

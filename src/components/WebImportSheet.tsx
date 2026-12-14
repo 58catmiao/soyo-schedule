@@ -238,6 +238,16 @@ export default function WebImportSheet({
   }, [stopScrape]);
 
   /**
+   * 「重新开始」：除了清状态，还得让 WebView 真的重新加载一次。
+   * reset 把 url 写回同一个 LOGIN_URL、reloadNonce 不动时 key 不变，页面不会重新加载，
+   * 停掉的抓取轮询也就不会因为 onLoadEnd 再启动 —— 按钮按下去像是没反应。
+   */
+  const restart = useCallback(() => {
+    reset();
+    setReloadNonce((n) => n + 1);
+  }, [reset]);
+
+  /**
    * 关掉导入页要连状态一起清。
    *
    * 这个弹层常驻挂载，reset() 原来只在「重新开始」和「应用」时跑：
@@ -350,6 +360,9 @@ export default function WebImportSheet({
     try {
       const fallback = semesterFromCaptured(capture.semesters, capture.rows);
       const result = applyCaptured(capture.rows, usedSemester ?? fallback);
+      // 抓到了行不等于解析得出课：日期/节次全不合法时会得到 0 门课。
+      // 那时不能 reset + onImported(空课表) 把原课表整份盖掉 —— 当解析失败处理，留住现场。
+      if (result.courses.length === 0) throw new Error('没有解析出可导入的课程，请检查抓到的记录');
       reset();
       onImported(result.semester, result.courses);
       onClose();
@@ -387,7 +400,9 @@ export default function WebImportSheet({
   const retryFailure = useCallback(() => {
     const kind = failure?.kind;
     if (!kind) return;
-    if (kind === 'parse') {
+    // 解析失败且手里真有行：重解析一遍。一行都没抓到（20 次超时 / 读空表）时
+    // handleApply 会立刻 return，那个「重试」是空操作 —— 这种要重新加载再抓。
+    if (kind === 'parse' && capture.rows.length > 0) {
       handleApply();
       return;
     }
@@ -396,7 +411,7 @@ export default function WebImportSheet({
       setUrl(LOGIN_URL);
     }
     setReloadNonce((n) => n + 1);
-  }, [failure?.kind, handleApply]);
+  }, [failure?.kind, handleApply, capture.rows.length]);
 
   /**
    * 诊断快照留档：导入页不再摆日志面板，用户真要看现场，
@@ -445,7 +460,7 @@ export default function WebImportSheet({
           </Pressable>
           <Text style={styles.title}>网页导入</Text>
           <Pressable
-            onPress={reset}
+            onPress={restart}
             disabled={nothingYet}
             hitSlop={10}
             style={[styles.topBtn, nothingYet && styles.topBtnDisabled]}

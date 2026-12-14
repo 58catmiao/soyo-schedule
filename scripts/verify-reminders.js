@@ -93,6 +93,14 @@ check('有天气时正文就是那句天气', () => {
   });
   assert.strictEqual(p[0].body, '☀️ 4–11℃ 晴·加衣');
 });
+check('天气串是空串时也退回上课时刻（?? 挡不住空串）', () => {
+  const p = buildReminders([mondayCourse], semester, friday, { ...options, weatherLine: '' });
+  assert.strictEqual(p[0].body, '08:00 上课');
+});
+check('天气串只有空格也退回上课时刻', () => {
+  const p = buildReminders([mondayCourse], semester, friday, { ...options, weatherLine: '   ' });
+  assert.strictEqual(p[0].body, '08:00 上课');
+});
 check('全部排在 now 之后', () => {
   for (const r of plan) assert.ok(r.fireAt.getTime() > friday.getTime());
 });

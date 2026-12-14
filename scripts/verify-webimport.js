@@ -247,5 +247,76 @@ check('被盖住的格子不发时仍能补列', sig(layoutTable(sparseRow)) ===
   check('没写单双周的课仍然按整段周次展开（6 条）', allRows.length === 6);
 }
 
+// 1.12.6 回归：坏日期、驼峰字段、多学期选择
+{
+  const term = { name: '2026 秋', startDate: '2026-09-07', totalWeeks: 20, periods: [] };
+
+  const badDate = applyCaptured(
+    [{ course_name: '坏日期', date: '2026-02-31', start_unit: 1, end_unit: 2 }],
+    term,
+  );
+  check('不存在的日期被跳过（不会变成 NaN 周次）', badDate.courses.length === 0);
+
+  const badSemester = semesterFromRows([
+    { course_name: '坏日期', date: 'not-a-date', start_unit: 1, end_unit: 2 },
+  ]);
+  check(
+    '全是坏日期时退回有效的起始日，而不是 NaN-NaN-NaN',
+    /^\d{4}-\d{2}-\d{2}$/.test(badSemester.startDate),
+  );
+
+  const withTime = applyCaptured(
+    [{ course_name: '带时间', date: '2026-09-08 00:00:00', start_unit: 1, end_unit: 2 }],
+    term,
+  );
+  check(
+    '日期尾巴带 00:00:00 也能解析（2026-09-08 是周二）',
+    withTime.courses.length === 1 && withTime.courses[0].weekday === 2,
+  );
+
+  const camel = applyCaptured(
+    [{ date: '2026-09-08', startUnit: 3, endUnit: 4, courseName: '驼峰课', courseCode: 'CAM1' }],
+    term,
+  );
+  check(
+    'pickRows 认的驼峰字段 applyCaptured 也真的读得出来',
+    camel.courses.length === 1 &&
+      camel.courses[0].name === '驼峰课' &&
+      camel.courses[0].periodStart === 3 &&
+      camel.courses[0].periodEnd === 4,
+  );
+
+  const camelLine = JSON.stringify([
+    { date: '2026-09-08', startUnit: 1, endUnit: 2, courseName: '甲' },
+  ]);
+  const camelDedupe = consumeMessage(
+    consumeMessage(emptyCapture(), { kind: 'body', url: '/x', body: camelLine }),
+    { kind: 'body', url: '/x', body: camelLine },
+  );
+  check('驼峰行重复抓取只留一条', camelDedupe.rows.length === 1);
+
+  const emptyCode = consumeMessage(emptyCapture(), {
+    kind: 'body',
+    url: '/x',
+    body: JSON.stringify([
+      { date: '2026-09-08', start_unit: 1, end_unit: 2, course_code: '', course_name: '甲' },
+      { date: '2026-09-08', start_unit: 1, end_unit: 2, course_code: '', course_name: '乙' },
+    ]),
+  });
+  check('空 course_code 的两门不同课不会被并成一条', emptyCode.rows.length === 2);
+
+  const multi = semesterFromCaptured(
+    [
+      { id: '1', year: '2025', season: '秋', start_date: '2025-09-01' },
+      { id: '2', year: '2026', season: '秋', start_date: '2026-09-07' },
+    ],
+    [{ date: '2026-09-08', start_unit: 1, end_unit: 2, course_name: '甲' }],
+  );
+  check(
+    '多学期按升序返回时取开学最晚且已开学的那个',
+    multi.startDate === '2026-09-07' && multi.name === '2026 学年 秋学期',
+  );
+}
+
 console.log(`\n${pass} 通过 / ${fail} 失败`);
 process.exit(fail === 0 ? 0 : 1);

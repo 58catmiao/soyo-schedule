@@ -49,10 +49,13 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 打开支付页是异步的，连点两下不要开出两个页面 */
   const opening = useRef(false);
+  /** 每次显示 / 隐藏 +1：openPayPage 回来时若已经关了或重开过，这次结果就作废 */
+  const sessionRef = useRef(0);
 
   // 关闭后重置，而且放在「已经不可见」之后再做：
   // 若在 onClose 里立刻重置，fade 出去的那几帧会闪一下第 1 步的内容。
   useEffect(() => {
+    sessionRef.current += 1;
     if (visible) return;
     setStep('amount');
     setCustomOpen(false);
@@ -101,8 +104,10 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
   const handlePayPress = async () => {
     if (opening.current) return;
     opening.current = true;
+    const session = sessionRef.current;
     try {
       const result = await openPayPage();
+      if (session !== sessionRef.current) return;
       if (result === 'failed') {
         setPayError(true);
         return;
@@ -212,7 +217,7 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ disabled: payDisabled }}
-                  accessibilityLabel={`去支付，赞助 ${amount} 元：打开支付页面，没配链接就显示收款码`}
+                  accessibilityLabel={`去支付，赞助 ${amount} 元：打开支付宝付款页`}
                   disabled={payDisabled}
                   onPress={() => void handlePayPress()}
                   style={({ pressed }) => [
@@ -253,23 +258,20 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
                   <Text style={styles.headerAmount}>¥{amount}</Text>
                 </View>
 
-                {/*
-                  收款码是作者本人的微信个人码，随包发出去，不联网也能扫。
-                  微信个人码的编码不是 URL，没法用链接直接打开，所以它老老实实当兜底。
-                */}
+                {/* 支付宝收款码随包带走，不联网也能扫；支付页打不开时就是它兜底。 */}
                 <View style={styles.qrBox}>
                   <Image
                     source={PAY_QR}
                     style={styles.qr}
                     resizeMode="contain"
-                    accessibilityLabel="微信收款码，可长按保存后用微信扫"
+                    accessibilityLabel="支付宝收款码，可长按保存后用支付宝扫"
                   />
                 </View>
 
                 <Text style={styles.payHint}>
                   {payLink
                     ? '打不开付款页的话，也可以扫这个码'
-                    : '用微信扫这个码，付完点下面'}
+                    : '用支付宝扫这个码，付完点下面'}
                 </Text>
 
                 <Pressable

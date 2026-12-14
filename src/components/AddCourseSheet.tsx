@@ -48,7 +48,12 @@ function Stepper({
     <View style={styles.stepper}>
       <Text style={styles.stepperLabel}>{label}</Text>
       <Pressable
-        onPress={() => onChange(Math.max(min, value - 1))}
+        onPress={() => {
+          const next = Math.max(min, value - 1);
+          // 已经到边界时别再发一次 onChange：周次步进靠 onChange 把 weeksTouched 置真，
+          // 点一下不会动的「−」也会让不规则周次被重算成连续周次，保存后凭空多出课。
+          if (next !== value) onChange(next);
+        }}
         style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
       >
         <Text style={styles.stepBtnText}>−</Text>
@@ -58,7 +63,10 @@ function Stepper({
         {suffix ? <Text style={styles.stepSuffix}>{suffix}</Text> : null}
       </Text>
       <Pressable
-        onPress={() => onChange(Math.min(max, value + 1))}
+        onPress={() => {
+          const next = Math.min(max, value + 1);
+          if (next !== value) onChange(next);
+        }}
         style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
       >
         <Text style={styles.stepBtnText}>+</Text>

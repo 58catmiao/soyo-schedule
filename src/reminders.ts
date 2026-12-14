@@ -156,7 +156,7 @@ export function buildReminders(
     // 拿不到天气就退回上课时刻。两行都按宽度预算装字，别让系统把后半截省略掉。
     const text = notifyText(
       course,
-      options.weatherLine ?? `${formatTime(session.startsAt)} 上课`
+      options.weatherLine?.trim() || `${formatTime(session.startsAt)} 上课`
     );
 
     out.push({
