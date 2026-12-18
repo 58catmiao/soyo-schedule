@@ -14,12 +14,12 @@
 
 ## 一、当前状态
 
-**2026-12-18 soyo 1.13.0（39）**　已确认「钟楼四季」预览包。课表、提醒、学期管理、考试、小组件和背景改动见 [本轮计划](PLAN.md)。本版沿用原包名和签名。
+**2026-12-18 soyo 1.13.0（39）已发布**　「钟楼四季」已同步 [GitHub](https://github.com/58catmiao/soyo-schedule/releases/tag/v1.13.0) 和 [Gitee](https://gitee.com/catmiao58/soyo-schedule/releases/tag/v1.13.0)。正式包 `dist/soyo-1.13.0.apk`，39,590,666 字节，原包名与签名。改动见 [本轮计划](PLAN.md)。
 
 | 项 | 值 |
 | --- | --- |
 | 工作区 | `E:\dsh_workfile\dsupdate`（`README.md` / `STATE.md` / `tools\` / `soyo\` / `soyo-keystore\` / `_retired\dsh-sciwork-20261202\`）；`E:\dsupdate` 已不存在；soyo 2026-11-08 并入；**`dsh-sciwork\` 目录已不存在**（2026-12-02 移入 `_retired\`） |
-| 托管项目 | **`dsh-sciwork` 已退役（2026-12-02）**：源码 `_retired\dsh-sciwork-20261202\`（含 .git）、GitHub 归档只读、profile 已卸载、终版 0.4.13；**`soyo` 活跃**：课表 App，版本 **1.12.4（versionCode 36）**，已发布（tag `v1.12.4` + Release + APK，详见第二节），仓库无 CI workflow，remote `https://github.com/58catmiao/soyo-schedule.git`；本地插件在 **`E:\dsh-home\profiles\desktop\plugins\`**：`dsh-sticky-notes` / `dsh-tool-groups` / `dsh-workbuddy-bridge`（copy 目录、无各自 `.git`，改前只能靠 dsh-ckpt）；`dsh-theme-cyrene` 在 `E:\dsh-home\profiles\desktop\node_modules\` |
+| 托管项目 | **`dsh-sciwork` 已退役（2026-12-02）**：源码 `_retired\dsh-sciwork-20261202\`（含 .git）、GitHub 归档只读、profile 已卸载、终版 0.4.13；**`soyo` 活跃**，课表 App 当前版本 **1.13.0（versionCode 39）**，GitHub 和 Gitee 均已发布（详见三·零之二十八），仓库无 CI workflow，remote `https://github.com/58catmiao/soyo-schedule.git`；本地插件在 **`E:\dsh-home\profiles\desktop\plugins\`**：`dsh-sticky-notes` / `dsh-tool-groups` / `dsh-workbuddy-bridge`（copy 目录、无各自 `.git`，改前只能靠 dsh-ckpt）；`dsh-theme-cyrene` 在 `E:\dsh-home\profiles\desktop\node_modules\` |
 | dsh-sciwork 分支 / HEAD | `main` @ `f08a3a4`（2026-12-02 停更下架提交，已 push = origin/main）；tag 顶 `v0.4.13`（→ 代码 `f134501`）；`git fsck` 干净；工作树只有未跟踪的 `BRIEF.md` + `pnpm-lock.yaml`（历史遗留，从未入库） |
 | 版本 / tag | 终版 **0.4.13**（tag `v0.4.13` → `f134501`、索引 `9b00a7d`）。npm 上 0.4.8 / 0.4.9 / 0.4.10 / 0.4.13 四个版本仍在线且**未标 deprecated**（2026-12-05 复核）。历史版本与发布链路见「三·零之五 ~ 三·零之十五」 |
 | CI | 0.4.13（`9b00a7d`）四条腿 success（历史记录）；退役提交 `f08a3a4` 之后不再推代码，仓库已归档只读 |
@@ -83,6 +83,13 @@
 - **请朋友再装一次**，这次三条通道都能走：官方插件页填 `github:58catmiao/dsh-sciwork`、终端 `dsh plugin --profile <p> add github:58catmiao/dsh-sciwork`、插件市场加索引 `https://raw.githubusercontent.com/58catmiao/dsh-sciwork/main/market/plugins.json`（要先装可选包 `@deepseek-ai/dsh-experimental-plugin-market-bundle`）；没有 pnpm 的走 README「没有 npm / pnpm」那一节（ZIP + `install-plugin.mjs`）。
 - 顺手可做（已完成 2026-10-22）：GitHub 仓库 About 简介改成 0.3.13 口径（三条安装通道 / 零 npm 依赖 / 六技能随包）、homepage 由一句话改成仓库地址、topics 补到 8 个。**不再做**：往第三方精选目录 `awesome-dsh-plugin` 提收录 PR —— 用户 2026-10-22 明确「不提了」，后续会话不要再提这件事。
 
+
+### 三·零之二十八、2026-12-18 soyo 1.13.0 正式发布
+
+- 代码 `73d80bb`，版本标签 `v1.13.0`（标签对象 `1444511`）。GitHub 与 Gitee 的 master 和标签已推送并读回复核，两个发行版使用同一份更新说明和 APK。
+- 使用锁定依赖和本地 JDK 17 构建，Gradle `assembleRelease` 用时 6 分 19 秒。产物 SHA-256 为 `4EF6F780549854452059F75F94FCDC34E0B6174632711BCB5C65478D2210E634`。版本号 39，签名与 1.12.6 相同，保留两种 ARM 架构。正式包内 JS 与预览包一致，12 张插图逐一核对通过。
+- ESLint、TypeScript、380 项测试、Git 差异检查、APK 验签和 16 KiB 对齐检查均通过。全局 Git 钩子没有找到 Lefthook，已单独执行本项目的检查。
+- [GitHub 发行版](https://github.com/58catmiao/soyo-schedule/releases/tag/v1.13.0) 与 [Gitee 发行版](https://gitee.com/catmiao58/soyo-schedule/releases/tag/v1.13.0)（id 1472564）可用。GitHub 附件摘要与本地一致，公开分段下载返回 206。Gitee 完整下载返回 200，SHA-256 与本地一致。用应用更新逻辑读取两个公开接口，1.12.6 可发现新版，先用 Gitee，备用 GitHub。1.13.0 不再提示更新。本机 Node 24 复核 GitHub 时用 `--use-system-ca` 加载系统信任的证书。
 
 ### 三·零之二十七、2026-12-18 钟楼四季 Android 预览包
 
