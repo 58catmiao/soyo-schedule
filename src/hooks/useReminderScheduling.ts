@@ -31,7 +31,8 @@ export function useReminderScheduling(
   data: AppData | null,
   prefs: ReminderPrefs,
   /** 今天的天气一句话，接在提醒正文后面；没有就不加 */
-  weatherLine?: string
+  weatherLine?: string,
+  day?: string
 ) {
   const [permission, setPermission] = useState<NotificationPermission>(
     isNotificationSupported() ? 'unknown' : 'unsupported'
@@ -46,6 +47,11 @@ export function useReminderScheduling(
   });
   const [permissionSheetVisible, setPermissionSheetVisible] = useState(false);
   const [scheduledCount, setScheduledCount] = useState<number | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const testTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (testTimeout.current) clearTimeout(testTimeout.current);
+  }, []);
   const [testState, setTestState] = useState<'idle' | 'sent' | 'failed'>('idle');
   /** 最近一条将发的提醒，给设置页做「下一条」 */
   const [nextReminderLabel, setNextReminderLabel] = useState<string | null>(null);
@@ -120,7 +126,14 @@ export function useReminderScheduling(
     void refreshPermissions();
   }, [resumeTick, refreshPermissions]);
 
-  const lastSignature = useRef<string>('');
+  const lastSignature = useRef<string | null>(null);
+  const [nextFire, setNextFire] = useState<number | null>(null);
+  useEffect(() => {
+    if (!nextFire) return;
+    const timer = setTimeout(() => setResumeTick((n) => n + 1),
+      Math.min(86_400_000, Math.max(1000, nextFire - Date.now() + 1000)));
+    return () => clearTimeout(timer);
+  }, [nextFire, resumeTick]);
   /** 上一次看到的精确闹钟状态：从「没有」变成「有」时，已排的非精确闹钟要重排 */
   const lastAlarmState = useRef<string | null>(null);
   /** 每轮排期一个序号：新一轮一来，旧轮在下一个 await 之后就知道自己过期了 */
@@ -136,19 +149,27 @@ export function useReminderScheduling(
    * 又要排在下一轮前面跑完（队列），否则关了提醒 / 改了课表还会被旧轮补回旧提醒。
    */
   useEffect(() => {
-    if (!data) return;
+    if (!data || !isNotificationSupported()) return;
     const seq = ++scheduleSeq.current;
     let cancelled = false;
     const stale = () => cancelled || seq !== scheduleSeq.current;
 
     const run = async () => {
       if (stale()) return;
+      const reset = () => {
+        setScheduledCount(null);
+        setNextReminderLabel(null);
+        setNextFire(null);
+      };
       if (!prefs.enabled) {
+        if (lastSignature.current === 'off') return;
+        lastSignature.current = null;
+        reset();
         await cancelAllReminders();
         if (stale()) return;
-        lastSignature.current = '';
+        lastSignature.current = 'off';
         setScheduledCount(0);
-        setNextReminderLabel(null);
+        setScheduleError(null);
         return;
       }
 
@@ -164,12 +185,13 @@ export function useReminderScheduling(
         lastAlarmState.current !== 'granted'
       ) {
         // 权限是在系统设置里补给的（没走设置页按钮），也得把非精确的闹钟换成精确的
-        lastSignature.current = '';
+        lastSignature.current = null;
       }
       lastAlarmState.current = snap.exactAlarm;
       if (snap.notifications !== 'granted') {
-        setScheduledCount(null);
-        setNextReminderLabel(null);
+        lastSignature.current = null;
+        reset();
+        setScheduleError(snap.notifications === 'unknown' ? '暂时无法读取通知权限' : null);
         return;
       }
 
@@ -177,40 +199,44 @@ export function useReminderScheduling(
       const reminders = buildReminders(data.courses, data.semester, new Date(), {
         ...RESCHEDULE_OPTIONS,
         leadMinutes: prefs.leadMinutes,
+        evening: prefs.evening,
+        exams: prefs.examMode ? data.exams : undefined,
         weatherLine,
       });
 
-      const first = reminders[0];
-      if (first) {
-        // 标签要的是课名。以前是从标题里切「·」后面那截，结果切出来的是教室，
-        // 课名太长（教室里挪进正文）时干脆切成空的。按 courseId 回课表取名字才靠谱。
-        const course = data.courses.find((c) => c.id === first.courseId);
-        setNextReminderLabel(
-          `${first.fireAt.getMonth() + 1} 月 ${first.fireAt.getDate()} 日 ${formatTime(
-            first.fireAt
-          )} · ${course?.name ?? '上课'}`
-        );
-      } else {
-        setNextReminderLabel(null);
-      }
-
       const signature = reminderSignature(reminders);
       if (signature === lastSignature.current) return;
-
-      // 指纹要等真的排上了再记：先记账再排的话，一旦失败就再也不会重试，
-      // 用户看着「已排 30 条」，其实一条都没进系统。
-      try {
-        const count = await scheduleReminders(reminders, stale);
-        if (stale()) return;
+      // scheduleReminders 会先清掉旧排期，中途取消后也必须允许恢复原来的计划。
+      lastSignature.current = null;
+      reset();
+      setScheduleError(null);
+      const scheduled = await scheduleReminders(reminders, () => !stale());
+      if (stale()) return;
+      if (scheduled.length === reminders.length) {
         lastSignature.current = signature;
-        setScheduledCount(count);
-      } catch {
-        lastSignature.current = '';
-        if (!stale()) setScheduledCount(null);
+        setScheduledCount(scheduled.length);
+      } else {
+        setScheduleError(`系统只确认了 ${scheduled.length} / ${reminders.length} 条提醒`);
+        setScheduledCount(scheduled.length || null);
+      }
+      const first = scheduled[0];
+      if (first) {
+        const course = data.courses.find((c) => c.id === first.courseId);
+        setNextFire(first.fireAt.getTime());
+        setNextReminderLabel(
+          `${first.fireAt.getMonth() + 1} 月 ${first.fireAt.getDate()} 日 ${formatTime(first.fireAt)} · ${course?.name ?? first.title}`
+        );
       }
     };
 
-    scheduleQueue.current = scheduleQueue.current.then(run, run);
+    scheduleQueue.current = scheduleQueue.current.then(run, run).catch(() => {
+      lastSignature.current = null;
+      if (stale()) return;
+      setScheduledCount(null);
+      setNextReminderLabel(null);
+      setNextFire(null);
+      setScheduleError(prefs.enabled ? '系统未能确认排期' : '系统未能清除旧提醒');
+    });
 
     return () => {
       cancelled = true;
@@ -218,7 +244,10 @@ export function useReminderScheduling(
   }, [
     data,
     prefs.enabled,
+    prefs.evening,
+    prefs.examMode,
     prefs.leadMinutes,
+    day,
     resumeTick,
     permissions.notifications,
     permissions.exactAlarm,
@@ -227,14 +256,19 @@ export function useReminderScheduling(
 
   /** 课表整个换了 / 学期挪了：让下一次排期别被指纹挡住 */
   const invalidateSchedule = useCallback(() => {
-    lastSignature.current = '';
+    lastSignature.current = null;
+  }, []);
+
+  const retrySchedule = useCallback(() => {
+    lastSignature.current = null;
+    setResumeTick((n) => n + 1);
   }, []);
 
   const handleRequestNotifications = useCallback(async () => {
     const state = await requestNotificationPermission();
     setPermission(state);
     // 刚拿到通知权限时，之前的提醒其实一条都没排上，必须让它重排
-    lastSignature.current = '';
+    lastSignature.current = null;
     await refreshPermissions();
   }, [refreshPermissions]);
 
@@ -242,7 +276,7 @@ export function useReminderScheduling(
     await requestExactAlarmPermission();
     // 精确闹钟从「没有」变成「有」以后，已经排成非精确的那些也要重排一次，
     // 否则指纹没变、effect 会直接跳过，权限给了等于没给。
-    lastSignature.current = '';
+    lastSignature.current = null;
     // 这个 Promise 要等用户从系统页切回来才落，回来时重读一次
     await refreshPermissions();
   }, [refreshPermissions]);
@@ -257,16 +291,19 @@ export function useReminderScheduling(
       ? buildReminders(data.courses, data.semester, new Date(), {
           ...RESCHEDULE_OPTIONS,
           leadMinutes: prefs.leadMinutes,
+          evening: prefs.evening,
+          exams: prefs.examMode ? data.exams : undefined,
           weatherLine,
         })[0]
       : undefined;
     const ok = await sendTestReminder(
       5,
       sample ? { title: sample.title, body: sample.body } : undefined
-    );
+    ).catch(() => false);
     setTestState(ok ? 'sent' : 'failed');
-    setTimeout(() => setTestState('idle'), 10_000);
-  }, [data, prefs.leadMinutes, weatherLine]);
+    if (testTimeout.current) clearTimeout(testTimeout.current);
+    testTimeout.current = setTimeout(() => setTestState('idle'), 10_000);
+  }, [data, prefs.leadMinutes, prefs.evening, prefs.examMode, weatherLine]);
 
   return {
     permission,
@@ -274,6 +311,8 @@ export function useReminderScheduling(
     permissionSheetVisible,
     setPermissionSheetVisible,
     scheduledCount,
+    scheduleError,
+    retrySchedule,
     testState,
     nextReminderLabel,
     refreshPermissions,

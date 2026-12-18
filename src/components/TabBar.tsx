@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, glassFloat } from '../theme';
+import { themedStyles } from '../theme';
 
 export type Tab = 'week' | 'todos' | 'settings';
 
@@ -26,6 +26,7 @@ const THUMB_H = 48;
  * 拉伸用 sequence 收尾，不会因为 effect 重跑把滑块留在拉长的状态。
  */
 export function TabBar({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }) {
+  const styles = useStyles();
   const [width, setWidth] = useState(0);
   const index = Math.max(
     0,
@@ -129,7 +130,7 @@ export function TabBar({ value, onChange }: { value: Tab; onChange: (tab: Tab) =
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, dark, glassFloat }) => StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -147,9 +148,9 @@ const styles = StyleSheet.create({
     top: PAD,
     height: THUMB_H,
     borderRadius: 17,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: dark ? colors.line : '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,1)',
+    borderColor: colors.glassEdge,
     shadowColor: '#10151C',
     shadowOpacity: 0.14,
     shadowRadius: 9,
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
     top: 3,
     height: 1,
     borderRadius: 99,
-    backgroundColor: 'rgba(255,255,255,0.85)',
+    backgroundColor: dark ? colors.line : 'rgba(255,255,255,0.85)',
   },
   item: {
     flex: 1,
@@ -175,4 +176,4 @@ const styles = StyleSheet.create({
   label: { fontSize: 12.5, color: colors.inkSoft, fontWeight: '500' },
   labelActive: { color: colors.primaryInk, fontWeight: '700' },
   pressed: { opacity: 0.72 },
-});
+}));

@@ -122,6 +122,7 @@ export interface ApplyResult {
   courses: Course[];
   /** 抓到的原始记录条数，用来给用户看「N 条记录 → M 门课」。 */
   rowCount: number;
+  skipped: number;
 }
 
 /**
@@ -133,7 +134,8 @@ export function applyCaptured(
   rows: CapturedRow[],
   semesterInput?: Semester,
 ): ApplyResult {
-  const semester = semesterInput ?? semesterFromRows(rows);
+  const source = semesterInput ?? semesterFromRows(rows);
+  const semester = source.periods?.length ? source : { ...source, periods: DEFAULT_PERIODS };
   const start = dateOfRow(semester.startDate) ?? mondayOf(new Date());
 
   interface Draft {
@@ -141,8 +143,10 @@ export function applyCaptured(
     weeks: Set<number>;
     /** 同一门课不同周可能换老师，全都留着，最后合并成一个名字列表 */
     teachers: Set<string>;
+    details: Record<number, { location: string; teacher: string }>;
   }
   const drafts = new Map<string, Draft>();
+  let accepted = 0;
 
   rows.forEach((row) => {
     const date = dateOfRow(row.date);
@@ -150,15 +154,19 @@ export function applyCaptured(
     const weekday = weekdayOf(date);
     const periodStart = rowStartUnit(row);
     const periodEnd = rowEndUnit(row);
-    if (!Number.isFinite(periodStart) || !Number.isFinite(periodEnd)) return;
+    const week = weekOf(start, date);
+    if (week < 1 || week > semester.totalWeeks || periodEnd < periodStart ||
+        !semester.periods.some((p) => p.period === periodStart) ||
+        !semester.periods.some((p) => p.period === periodEnd)) return;
 
+    accepted++;
     const room = stringOf(row.rooms);
     const teacher = stringOf(row.teachers);
     const name = rowName(row) || rowCode(row) || '未命名课程';
     const code = rowCode(row) || name;
     // 归并键里不放教室：实验课同一个时段会分几周跑不同项目、换不同实验室，
     // 按教室拆的话课表上会叠出四五个「只盖一周」的色块，看着像没导进来。
-    // 教室取第一次出现的那个，老师把出现过的都留着。
+    // 默认字段供整门课编辑，课表、回顾、通知由 coursesInWeek 读取分周信息。
     const key = `${code}|${weekday}|${periodStart}|${periodEnd}`;
 
     const existing = drafts.get(key);
@@ -171,6 +179,7 @@ export function applyCaptured(
       draft = {
         weeks: new Set<number>(),
         teachers: new Set<string>(),
+        details: {},
         course: {
           id: `web-${code}-${weekday}-${periodStart}-${periodEnd}`.replace(/\s+/g, ''),
           name,
@@ -187,8 +196,8 @@ export function applyCaptured(
       drafts.set(key, draft);
     }
     if (teacher) draft.teachers.add(teacher);
-    const week = weekOf(start, date);
-    if (week >= 1) draft.weeks.add(week);
+    draft.weeks.add(week);
+    draft.details[week] = { location: room, teacher };
   });
 
   const sorted = [...drafts.values()].sort((a, b) => {
@@ -199,15 +208,24 @@ export function applyCaptured(
     return a.course.name.localeCompare(b.course.name, 'zh-Hans-CN');
   });
 
-  const courses = sorted.map((draft, index) => ({
-    ...draft.course,
-    teacher: [...draft.teachers].join('、') || draft.course.teacher,
-    weeks: [...draft.weeks].sort((a, b) => a - b),
-    // 和手动新增共用同一份色板，编辑时 coursePalette.indexOf 才找得到原来的颜色
-    color: coursePalette[index % coursePalette.length],
-  }));
-
-  return { semester, courses, rowCount: rows.length };
+  const courses = sorted.map((draft, index) => {
+    const teacher = [...draft.teachers].join('、') || undefined;
+    const byWeek: Course['byWeek'] = {};
+    for (const week of draft.weeks) {
+      const row = draft.details[week];
+      const fields: NonNullable<Course['byWeek']>[number] = {};
+      if (row.location !== (draft.course.location ?? '')) fields.location = row.location;
+      if (row.teacher !== (teacher ?? '')) fields.teacher = row.teacher;
+      if (Object.keys(fields).length) byWeek[week] = fields;
+    }
+    return {
+      ...draft.course, teacher,
+      byWeek: Object.keys(byWeek).length ? byWeek : undefined,
+      weeks: [...draft.weeks].sort((a, b) => a - b),
+      color: coursePalette[index % coursePalette.length],
+    };
+  });
+  return { semester, courses, rowCount: rows.length, skipped: rows.length - accepted };
 }
 
 /** 把 WebView 回传的消息合并成一次导入结果。 */

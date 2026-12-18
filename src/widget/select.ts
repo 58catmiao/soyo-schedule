@@ -6,6 +6,7 @@
  */
 import { AppData, Course, WEEKDAY_LABELS, Weekday } from '../types';
 import {
+  formatTime,
   UpcomingSession,
   addDays,
   midnightOf,
@@ -90,6 +91,31 @@ export function selectPreview(
     ];
   }
   return [];
+}
+
+/** 同一个可缩放组件。窄屏只显示最近一节，宽屏按高度增加今天和明天。 */
+export function widgetGroups(data: AppData, now: Date, width: number, height: number): PreviewGroup[] {
+  const { courses, semester } = data;
+  const limit = Math.max(1, Math.min(5, Math.floor((height - 85) / 58)));
+  const result: PreviewGroup[] = [];
+  for (let offset = 0; offset < 2; offset++) {
+    const date = addDays(now, offset);
+    const all = sessionsOnDate(courses, semester, date, offset === 0 ? now : undefined);
+    if (all.length) {
+      result.push({ label: offset ? '明天' : '今天', items: all.slice(0, limit), hiddenCount: Math.max(0, all.length - limit) });
+    }
+  }
+  if (!result.length || width < 250 || height < 170) {
+    const next = upcomingSessions(courses, semester, now, 14)[0];
+    if (!next) return [];
+    const day = result[0]?.label ?? `${next.date.getMonth() + 1}/${next.date.getDate()}`;
+    return [{
+      label: next.startsAt <= now ? '正在上课' : day + ' · 下一节',
+      items: [{ course: next.course, startLabel: formatTime(next.startsAt), endLabel: formatTime(next.endsAt) }],
+      hiddenCount: 0,
+    }];
+  }
+  return width >= 310 ? result : result.slice(0, 1);
 }
 
 export function selectToday(data: AppData, now: Date): TodaySelection {

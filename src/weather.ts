@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  WEATHER_TTL_MS,
+  freshWeather,
   Weather,
   WeatherSample,
   buildWeather,
@@ -19,24 +19,24 @@ import {
 
 export * from './weatherText';
 
-const CACHE_KEY = 'soyo.weather.v1';
+const cacheKey = (local: boolean) => local ? 'soyo.weather.local.v2' : 'soyo.weather.campus.v2';
 
-export async function loadCachedWeather(now = Date.now()): Promise<Weather | null> {
+export async function loadCachedWeather(local: boolean, now = Date.now()): Promise<Weather | null> {
   try {
-    const raw = await AsyncStorage.getItem(CACHE_KEY);
+    const raw = await AsyncStorage.getItem(cacheKey(local));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Weather;
     if (!parsed || typeof parsed.tempMax !== 'number') return null;
-    if (now - parsed.fetchedAt > WEATHER_TTL_MS) return null;
+    if (!freshWeather(parsed, new Date(now))) return null;
     return parsed;
   } catch {
     return null;
   }
 }
 
-export async function saveWeather(weather: Weather): Promise<void> {
+export async function saveWeather(weather: Weather, local: boolean): Promise<void> {
   try {
-    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(weather));
+    await AsyncStorage.setItem(cacheKey(local), JSON.stringify(weather));
   } catch {
     // 存不下就算了：天气是锦上添花，不该因为它失败而报错
   }
@@ -79,6 +79,8 @@ export async function fetchWeather(
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) throw new Error(`天气接口 ${response.status}`);
     const payload = (await response.json()) as OpenMeteoResponse;
+    if (!Number.isFinite(payload.daily?.temperature_2m_min?.[0]) ||
+        !Number.isFinite(payload.daily?.temperature_2m_max?.[0])) throw new Error('天气数据不完整');
     const times = payload.hourly?.time ?? [];
     const temps = payload.hourly?.temperature_2m ?? [];
     const hours: HourPoint[] = times

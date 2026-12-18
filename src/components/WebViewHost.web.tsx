@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors } from '../theme';
+import { themedStyles } from '../theme';
 
 export interface WebViewHostProps {
   source: string;
@@ -20,6 +20,7 @@ export interface WebViewHostProps {
  * 而且学校门户有跨域限制，直接在网页里跑也没意义。
  */
 export default function WebViewHost(_props: WebViewHostProps) {
+  const styles = useStyles();
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>网页导入只能在手机上用</Text>
@@ -30,7 +31,7 @@ export default function WebViewHost(_props: WebViewHostProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   wrap: {
     flex: 1,
     alignItems: 'center',
@@ -50,4 +51,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
   },
-});
+}));

@@ -14,6 +14,8 @@
 
 ## 一、当前状态
 
+**2026-12-18 soyo 1.13.0（39）**　已确认「钟楼四季」预览包。课表、提醒、学期管理、考试、小组件和背景改动见 [本轮计划](PLAN.md)。本版沿用原包名和签名。
+
 | 项 | 值 |
 | --- | --- |
 | 工作区 | `E:\dsh_workfile\dsupdate`（`README.md` / `STATE.md` / `tools\` / `soyo\` / `soyo-keystore\` / `_retired\dsh-sciwork-20261202\`）；`E:\dsupdate` 已不存在；soyo 2026-11-08 并入；**`dsh-sciwork\` 目录已不存在**（2026-12-02 移入 `_retired\`） |
@@ -29,6 +31,8 @@
 | 例行任务 | **已删除**（2026-12-05 用户当场决定）：原 `schedule-2d23aafb-8f76-4a4c-8e04-efc18881aba6`「科研模式优化与体检」（每周六 13:00 Asia/Shanghai，投递到新会话）已不存在；要恢复需重建 |
 
 ## 二、待办 / 待确认
+
+- 继续跟踪覆盖安装、锁屏通知、真实教务导入、桌面小组件及系统分享。详见[真机验收清单](PLAN.md#真机验收清单)。
 
 - **soyo 1.12.6 已发布（2026-12-15 凌晨）**：commit `f2aa61b`（release: 1.12.6（versionCode 38）），tag `v1.12.6`；APK `dist\soyo-1.12.6.apk` **40,308,782 B**，SHA-256 `B3C24695…CEA6`，证书 SHA-256 `7abfdd33…2202`；GitHub Release https://github.com/58catmiao/soyo-schedule/releases/tag/v1.12.6 与 Gitee 发行版（id 1453749）都已上传、非 draft / 非 prerelease；Gitee master+tag 已同步，`/releases/latest` = v1.12.6、下载 HEAD 200 / 40,308,782 B。**本版真机还要点一次确认**：赞助「去支付」是否跳支付宝、回顾末页「存为图片」是否弹图片分享面板（本机无安卓设备，只到构建+桩测试级）。详细「三·零之二十四」。
 - **soyo 1.12.5 已发布（2026-12-14 凌晨）**：①版本 1.12.4 → **1.12.5**，`versionCode` 36 → **37**（`package.json` / `app.json` / `android/app/build.gradle` 三处同步）；②APK `dist\soyo-1.12.5.apk` **78,610,698 B**，SHA-256 `70BE9DDB36E4E8B755B158D888C0711593D7ECC05125E61B71BBC7191C6D99F7`，证书 SHA-256 `7abfdd331d65ffc96677982641b4fbacab5616c39a633c87e6218305bd9a2202` = 原 keystore（覆盖升级没问题）；③新增原生依赖 `expo-audio` 58.0.12 + `assets/click.wav`（1.4KB），旋钮在原生机上也真出声；④门禁 `tsc` 0 / `eslint` 0 / `npm test` 319 断言 0 失败；⑤**构建必须走 `E:\sp` 短路径**（主目录 ninja 报 MAX_PATH），见「三·零之二十三」；⑥Release https://github.com/58catmiao/soyo-schedule/releases/tag/v1.12.5 （非 draft / 非 prerelease，asset `soyo-1.12.5.apk` 78,610,698 B）；**Gitee 镜像也已同步**：master 推到 `a71ca09`、tag `v1.12.4`/`v1.12.5` 推上去了，发行版 https://gitee.com/catmiao58/soyo-schedule/releases/tag/v1.12.5 （id 1448526）带同一个 APK，`/releases/latest` 已核为 `v1.12.5`、下载 HEAD 返回 200 / 78,610,698 B，客户端下次检查更新会优先走这条。
@@ -79,6 +83,26 @@
 - **请朋友再装一次**，这次三条通道都能走：官方插件页填 `github:58catmiao/dsh-sciwork`、终端 `dsh plugin --profile <p> add github:58catmiao/dsh-sciwork`、插件市场加索引 `https://raw.githubusercontent.com/58catmiao/dsh-sciwork/main/market/plugins.json`（要先装可选包 `@deepseek-ai/dsh-experimental-plugin-market-bundle`）；没有 pnpm 的走 README「没有 npm / pnpm」那一节（ZIP + `install-plugin.mjs`）。
 - 顺手可做（已完成 2026-10-22）：GitHub 仓库 About 简介改成 0.3.13 口径（三条安装通道 / 零 npm 依赖 / 六技能随包）、homepage 由一句话改成仓库地址、topics 补到 8 个。**不再做**：往第三方精选目录 `awesome-dsh-plugin` 提收录 PR —— 用户 2026-10-22 明确「不提了」，后续会话不要再提这件事。
 
+
+### 三·零之二十七、2026-12-18 钟楼四季 Android 预览包
+
+- 本地成品 `dist/soyo-1.12.6-campus-preview.apk`，39,590,666 字节，SHA-256 `BE6F4F24D52F3044D1F68E181BD92A65D6A86E29C08691C843FCFC5942DDB5A9`。未覆盖旧版 `dist/soyo-1.12.6.apk`，未推送、未发布。
+- 独立短路径 `E:\sp` 仅复制构建所需源码和配置，排除旧的 build、.cxx 和 node_modules。签名从原工程读取，未复制密钥目录或签名口令。用锁文件执行 `npm ci --prefer-offline --maxsockets=6 --fetch-timeout=180000`，保留 Expo 58.0.23、RN 0.88.1。JDK 17 本地 `gradlew.bat assembleRelease` 7 分 5 秒完成。
+- ESLint、TypeScript、380 项测试和 `npm run verify:apk -- dist/soyo-1.12.6-campus-preview.apk` 通过。包名 com.soyo.timetable、版本 1.12.6（38）、证书与正式版一致。仅含 arm64-v8a 和 armeabi-v7a，通过 16 KiB 对齐检查。包内外观配置为 automatic，新图逐一校验一致，旧图未入包。待真机体验。
+
+### 三·零之二十六、2026-12-18 钟楼四季（本地）
+
+- 课表、待办、设置和回顾封面共用 `assets/campus/` 下 12 张本地图，合计 227 KiB。按本地日期选景，日夜跟随系统外观，翻周保留今天的景色。学期前三周用纸飞机，中段用书本，最后三周用星光与书页。假期或节日不显示学期图案。
+- 中秋当天及前后各一整天使用月景，日期按[香港天文台公历与农历对照表](https://www.hko.gov.hk/en/gts/time/conversion.htm)核到 2040 年。12 月 24 日到次年 1 月 3 日使用元旦图。维护日期见 `src/skin.ts`。
+- 构建直接使用 JPEG，旧图未进入生产包。仅重压原画时需要 FFmpeg，运行 `node scripts/pack-campus.mjs .preview/wallpapers`，本地 PNG 原画不入库。
+- ESLint、TypeScript 和 380 项测试通过。Web 版已走查小屏、空课表、跨午夜换图及明暗切换，三端生产包已导出，未做真机验收和新版 APK 构建。
+
+### 三·零之二十五、2026-12-18 本地课表改进
+
+- 修复正式排期回调、空表清理、天气串日、分周实验室、学期边界和异常读档覆盖。提醒排期与系统待发列表核对，部分失败可重试。默认校园天气，所在地天气须主动开启。
+- 增加下一节、日视图、共同空闲、导入核对、学期历史、恢复与换机、考试模式和晚间预告。桌面组件适配不同尺寸，界面跟随系统外观，回顾增加热力图与课程分布。未做临时调课或课程关联待办。
+- ESLint、TypeScript 通过，自动测试 374 项通过。Web 小屏交互和三端生产资源导出已验证。现有 1.12.6 APK 通过本地校验。正式排期通过模拟系统队列测试，锁屏投递、真实教务导入、桌面和系统分享仍待真机复核。
+- 本机 pnpm 安装中 Expo 目录下的 ws 为空，CLI 回落到 ws 7 后启动报错。用本地已有的 ws 8.23.1 补齐空目录，未增加依赖。若 Hermes 因 Windows 临时路径过长失败，构建进程可将 TEMP 和 TMP 指向项目内的 .tmp。
 
 ### 三·零之二十四、2026-12-15 凌晨（soyo 1.12.6：赞助链接 + 回顾导出真修了 + ABI 瘦身 38MB + 10 条审查 bug）
 

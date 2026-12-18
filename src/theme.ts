@@ -1,17 +1,17 @@
 /**
  * 视觉 token —— 柔光玻璃。
  *
- * 方向：底色是一块有柔光的浅色玻璃台（assets/glow-bg.png 里烤好的暖橘 + 冷蓝光斑），
+ * 底色随校园插画和系统外观变化，
  * 正文直接落在台上；只有**卡片、浮层、标签栏**才是毛玻璃（半透明白 + 1px 白描边 +
  * 大而淡的环境影）。彩色只剩两处：主行动色赭红 #CC4520，链接与数字用钢蓝 #2B6CB0。
  *
  * 玻璃感靠三件事一起成立：半透明的白、白色描边、以及压在底下的柔光。
  * 原生端不做真实背景模糊（那要额外的原生模块），网页端由 backdropFilter 补上。
  */
-import { Platform, ViewStyle } from 'react-native';
+import { Platform, useColorScheme, ViewStyle } from 'react-native';
 
 export const colors = {
-  /** 底色：和 glow-bg.png 的基本色一致，图片没铺满时也不跳色 */
+  /** 启动页和不展示校园插画的界面使用的底色 */
   bg: '#EAF0F6',
   /** 实色表面：正文卡片、输入框这类不该透的东西 */
   surface: '#F7F9FC',
@@ -210,5 +210,52 @@ export function courseAccent(hex: string): string {
   return `#${toHex(out[0])}${toHex(out[1])}${toHex(out[2])}`;
 }
 
-/** 课块底色挪到 palette.ts：导入归并也要用，那里不能拖进 react-native */
+type Palette = Record<keyof typeof colors, string>;
+const night: Palette = {
+  ...colors,
+  bg: '#111923', surface: '#222F3D',
+  glass: 'rgba(27,39,53,0.96)', glassDeep: 'rgba(27,38,51,0.99)',
+  track: 'rgba(43,58,75,0.98)', glassEdge: 'rgba(183,210,239,0.18)',
+  veil: 'rgba(18,27,39,0.97)',
+  ink: '#F4F6FB', inkSoft: '#D4DEE9', inkFaint: '#B6C6D8',
+  line: '#405167', lineStrong: '#687C91', primaryInk: '#FFAC8C', primarySoft: '#57372F',
+  link: '#9FCFFF', linkSoft: '#233F5D', danger: '#FFAC9B', dangerSoft: '#492624',
+  paper: '#111923', rule: '#405167', ruleStrong: '#687C91', border: '#405167',
+  borderStrong: '#687C91', text: '#F4F6FB', textSecondary: '#D4DEE9', textTertiary: '#B6C6D8',
+  accentSoft: '#57372F', pineSoft: '#57372F',
+};
+
+function themeFor(palette: Palette, dark: boolean) {
+  const edge = { borderColor: palette.glassEdge };
+  return {
+    dark, colors: palette,
+    glassCard: { ...glassCard, ...edge, backgroundColor: palette.glass },
+    glassFloat: { ...glassFloat, ...edge, backgroundColor: palette.glassDeep },
+    sheetSurface: { ...sheetSurface, ...edge, backgroundColor: palette.glassDeep },
+    glassHeader: { ...glassHeader, backgroundColor: palette.veil },
+    backdropDim: dark ? { backgroundColor: 'rgba(0,0,0,0.58)' } : backdropDim,
+  };
+}
+
+const lightTheme = themeFor(colors, false);
+const darkTheme = themeFor(night, true);
+export function useTheme() {
+  return useColorScheme() === 'dark' ? darkTheme : lightTheme;
+}
+
+/** 每种外观的静态样式只创建一次，切换时保留表单和滚动位置。 */
+export function themedStyles<T>(create: (theme: typeof lightTheme) => T) {
+  const light = create(lightTheme);
+  const dark = create(darkTheme);
+  return function useStyles() {
+    return useColorScheme() === 'dark' ? dark : light;
+  };
+}
+
+export function courseNightColor(hex: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#34465C';
+  const channels = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.66 - 87));
+  return 'rgb(' + channels.map((c) => Math.max(32, c)).join(',') + ')';
+}
+
 export { coursePalette } from './palette';

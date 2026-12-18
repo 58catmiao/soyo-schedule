@@ -1,6 +1,6 @@
 import { Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { reminderStatusText } from '../reminders';
-import { colors, radius, type as t } from '../theme';
+import { radius, type as t, themedStyles, useTheme } from '../theme';
 import { LeadDial } from './LeadDial';
 
 interface Props {
@@ -8,6 +8,8 @@ interface Props {
   leadMinutes: number;
   /** 系统里实际排上的条数；null 表示还没算出来 */
   scheduledCount: number | null;
+  error: string | null;
+  onRetry: () => void;
   /** granted / denied / unsupported */
   permission: 'granted' | 'denied' | 'unsupported' | 'unknown';
   onToggle: (enabled: boolean) => void;
@@ -18,10 +20,14 @@ export function ReminderBar({
   enabled,
   leadMinutes,
   scheduledCount,
+  error,
+  onRetry,
   permission,
   onToggle,
   onLeadChange,
 }: Props) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const supported = permission !== 'unsupported';
 
   // 文案口径统一放在 reminders.ts 的纯函数里：天数跟着排期窗口走，不再手写。
@@ -32,7 +38,11 @@ export function ReminderBar({
       <View style={styles.row}>
         <View style={styles.left}>
           {/* 标题交给外面的分组卡片（「课前提醒」），这里只留一行状态说明 */}
-          <Text style={styles.status}>{status}</Text>
+          {error ? (
+            <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}>
+              <Text style={[styles.status, { color: colors.danger }]}>{error} · 点此重试</Text>
+            </Pressable>
+          ) : <Text style={styles.status}>{status}</Text>}
         </View>
         <Switch
           value={enabled}
@@ -68,7 +78,7 @@ export function ReminderBar({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   wrap: {},
   row: { flexDirection: 'row', alignItems: 'center' },
   left: { flex: 1, paddingRight: 10 },
@@ -85,4 +95,4 @@ const styles = StyleSheet.create({
   },
   openSettingsText: { fontSize: t.micro + 0.5, color: colors.ink, fontWeight: '600' },
   pressed: { opacity: 0.7 },
-});
+}));

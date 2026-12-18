@@ -1,5 +1,5 @@
-import { Course, Semester } from './types';
-import { formatTime, upcomingSessions } from './schedule';
+import { Course, Exam, Semester } from './types';
+import { addDays, atTime, formatTime, parseISODate, sessionsOnDate, toISODate, upcomingSessions } from './schedule';
 import { emWidth, shortRoom } from './courseText';
 
 /** 一条待发提醒：把「哪门课、什么时候、提前多久」算成确定的触发时刻 */
@@ -25,6 +25,8 @@ export interface ReminderOptions {
    * 天气是按天算的，同一天排出来的每条提醒都带同一句；拿不到天气就不加。
    */
   weatherLine?: string;
+  evening?: boolean;
+  exams?: Exam[];
 }
 
 /**
@@ -156,7 +158,7 @@ export function buildReminders(
     // 拿不到天气就退回上课时刻。两行都按宽度预算装字，别让系统把后半截省略掉。
     const text = notifyText(
       course,
-      options.weatherLine?.trim() || `${formatTime(session.startsAt)} 上课`
+      (toISODate(session.date) === toISODate(now) && options.weatherLine?.trim()) || `${formatTime(session.startsAt)} 上课`
     );
 
     out.push({
@@ -168,6 +170,40 @@ export function buildReminders(
     });
   }
 
+  for (const exam of options.exams ?? []) {
+    const startsAt = atTime(parseISODate(exam.date), exam.time);
+    const fireAt = new Date(startsAt.getTime() - leadMs);
+    if (fireAt <= now || startsAt > addDays(now, options.days)) continue;
+    out.push({
+      courseId: 'exam:' + exam.id, title: '考试 · ' + exam.name,
+      body: [exam.time, exam.room, '带好证件和文具'].filter(Boolean).join(' · '),
+      startsAt, fireAt,
+    });
+  }
+
+  if (options.evening) {
+    for (let offset = 1; offset <= options.days; offset++) {
+      const tomorrow = addDays(now, offset);
+      const fireAt = atTime(addDays(tomorrow, -1), '21:00');
+      if (fireAt <= now) continue;
+      const day = sessionsOnDate(courses, semester, tomorrow);
+      const tests = options.exams?.filter((x) => x.date === toISODate(tomorrow)) ?? [];
+      if (!day.length && !tests.length) continue;
+      const items = new Set(day.map((x) => x.course.bring).filter(Boolean));
+      if (tests.length) items.add('证件和文具');
+      const first = day[0];
+      const summary = [
+        ...tests.map((x) => x.time + ' ' + x.name + '考试 ' + x.room),
+        first && [first.start, first.course.name, shortRoom(first.course.location)].filter(Boolean).join(' '),
+        items.size ? '带上' + [...items].join('、') : '',
+      ].filter(Boolean);
+      out.push({
+        courseId: 'evening:' + toISODate(tomorrow),
+        title: '明天 · ' + [day.length && day.length + ' 堂课', tests.length && tests.length + ' 场考试'].filter(Boolean).join(' · '),
+        body: summary.join(' · '), fireAt, startsAt: fireAt,
+      });
+    }
+  }
   out.sort((a, b) => a.fireAt.getTime() - b.fireAt.getTime());
   return out.slice(0, Math.max(0, options.maxCount));
 }

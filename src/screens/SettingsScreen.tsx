@@ -4,8 +4,10 @@ import Constants from 'expo-constants';
 import { Semester } from '../types';
 import { ReminderPrefs } from '../reminderPrefs';
 import type { PermissionSnapshot } from '../permissions';
-import { colors, glassCard, radius, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 import { safeTop } from '../safeArea';
+import type { Campus } from '../campus';
+import { CampusScene } from '../components/CampusScene';
 import { ReminderBar } from '../components/ReminderBar';
 import {
   formatLogTime,
@@ -30,6 +32,7 @@ function sourceLabel(source: UpdateSource | null | undefined): string {
 }
 
 interface Props {
+  campus: Campus;
   semester: Semester;
   courseCount: number;
   /** 设置页现在是不是正在看的那一页（三个页签常驻挂载，靠它触发进页时刷新） */
@@ -45,6 +48,10 @@ interface Props {
   permission: 'granted' | 'denied' | 'unsupported' | 'unknown';
   permissions: PermissionSnapshot;
   scheduledCount: number | null;
+  scheduleError: string | null;
+  retrySchedule: () => void;
+  onEvening: () => void;
+  onLocation: () => void;
   /** 「11 月 10 日 08:45 · 高等数学」，没有排期时为 null */
   nextReminderLabel: string | null;
   testState: 'idle' | 'sent' | 'failed';
@@ -53,6 +60,8 @@ interface Props {
   onTestReminder: () => void;
   onOpenPermissionGuide: () => void;
   onOpenImport: () => void;
+  onExams: () => void;
+  onLibrary: () => void;
   onOpenRecap: () => void;
   onOpenSponsor: () => void;
   onPinWidget: () => void;
@@ -73,6 +82,7 @@ interface Props {
 
 /** 一个设置分组：一张毛玻璃卡，里面用缩进细线分行 */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -97,6 +107,7 @@ function ActionRow({
   /** 暂时做不了的入口：置灰、不给箭头、也不吃掉点击 */
   disabled?: boolean;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       onPress={disabled ? undefined : onPress}
@@ -118,6 +129,7 @@ function ActionRow({
 }
 
 export function SettingsScreen({
+  campus,
   semester,
   courseCount,
   active,
@@ -127,6 +139,10 @@ export function SettingsScreen({
   permission,
   permissions,
   scheduledCount,
+  scheduleError,
+  retrySchedule,
+  onEvening,
+  onLocation,
   nextReminderLabel,
   testState,
   onToggleReminders,
@@ -134,6 +150,8 @@ export function SettingsScreen({
   onTestReminder,
   onOpenPermissionGuide,
   onOpenImport,
+  onExams,
+  onLibrary,
   onOpenRecap,
   onOpenSponsor,
   onPinWidget,
@@ -149,6 +167,7 @@ export function SettingsScreen({
   onInstall,
   onCancelInstall,
 }: Props) {
+  const styles = useStyles();
   const topPad = safeTop();
   const [clearArmed, setClearArmed] = useState(false);
   /** 最近一次网页导入的诊断快照；导入页不再摆日志，都收在这里 */
@@ -157,7 +176,8 @@ export function SettingsScreen({
 
   const alarmOk = permissions.exactAlarm === 'granted' || permissions.exactAlarm === 'unsupported';
   const notifyOk = permissions.notifications === 'granted' || permissions.notifications === 'unsupported';
-  const permissionLabel = notifyOk && alarmOk ? '均已开启' : '有未开启项';
+  const unsupported = permission === 'unsupported';
+  const permissionLabel = unsupported ? '网页预览' : notifyOk && alarmOk ? '均已开启' : '有未开启项';
 
   useEffect(() => {
     if (!active || importOpen) return undefined;
@@ -193,12 +213,15 @@ export function SettingsScreen({
       contentContainerStyle={[styles.body, { paddingTop: topPad + 10 }]}
       showsVerticalScrollIndicator={false}
     >
-      <Text style={styles.title}>设置</Text>
+      <View style={styles.heading}>
+        <Text style={styles.title}>设置</Text>
+        <CampusScene campus={campus} compact />
+      </View>
 
       <Section title="权限">
-        <ActionRow label="提醒送达" value={permissionLabel} onPress={onOpenPermissionGuide} />
+        <ActionRow label="提醒送达" disabled={unsupported} value={permissionLabel} onPress={onOpenPermissionGuide} />
         <Text style={notifyOk && alarmOk ? styles.note : styles.noteDanger}>
-          {notifyOk && alarmOk
+          {unsupported ? '网页版可预览提醒设置，系统通知请在手机上开启。' : notifyOk && alarmOk
             ? '通知与精确闹钟均已开启。如需息屏后仍准时，请将省电策略设为「不限制」。'
             : '提醒无声、不震动或不准时，通常与下列权限有关：通知决定是否提醒，精确闹钟与省电策略决定是否准时。'}
         </Text>
@@ -209,6 +232,8 @@ export function SettingsScreen({
           enabled={prefs.enabled}
           leadMinutes={prefs.leadMinutes}
           scheduledCount={scheduledCount}
+          error={scheduleError}
+          onRetry={retrySchedule}
           permission={permission}
           onToggle={onToggleReminders}
           onLeadChange={onLeadChange}
@@ -232,12 +257,20 @@ export function SettingsScreen({
             <Text style={styles.kvLabel}>下一条</Text>
             <Text style={styles.kvValue}>{nextReminderLabel}</Text>
           </View>
-        ) : prefs.enabled ? (
-          <Text style={styles.noteDanger}>当前没有待发提醒，请检查课表与上述权限。</Text>
         ) : null}
       </Section>
 
+      <Section title="预告与天气">
+        {prefs.enabled && <>
+          <ActionRow label="明日预告" value={prefs.evening ? '每晚 21:00' : '已关闭'} onPress={onEvening} />
+          <Text style={styles.note}>明天有课或考试时，预告第一堂课、考试与要带的东西。在编辑课程中填写携带物品。</Text>
+        </>}
+        <ActionRow label="使用所在地天气" value={prefs.localWeather ? '已开启' : '关闭 · 郑大校园'} onPress={onLocation} last />
+        <Text style={styles.note}>默认只用郑大校园的固定坐标。开启后会请求前台定位，将保留两位小数的经纬度发给 Open-Meteo 查询天气。取不到位置时不更新。</Text>
+      </Section>
       <Section title="学期">
+        <ActionRow label="考试模式" value={prefs.examMode ? '已开启' : '添加考试'} onPress={onExams} />
+        <ActionRow label="课表备份与学期" value="恢复 · 切换 · 换机" onPress={onLibrary} />
         <View style={styles.kvRow}>
           <Text style={styles.kvLabel}>名称</Text>
           <Text style={styles.kvValue}>{semester.name}</Text>
@@ -307,7 +340,7 @@ export function SettingsScreen({
           onPress={onOpenRecap}
           disabled={recapDisabled}
         />
-        <ActionRow label="放到手机桌面" value="桌面小组件" onPress={onPinWidget} />
+        <ActionRow label="放到手机桌面" value="下一节 · 今天 · 明天" onPress={onPinWidget} />
         <Pressable
           onPress={() => {
             if (!clearArmed) {
@@ -435,9 +468,10 @@ export function SettingsScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, glassCard }) => StyleSheet.create({
   scroll: { flex: 1 },
   body: { paddingHorizontal: 16, paddingBottom: 20 },
+  heading: { flexDirection: 'row', alignItems: 'center', minHeight: 50 },
   title: {
     fontSize: t.display,
     fontWeight: '700',
@@ -580,4 +614,4 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   pressed: { opacity: 0.66 },
-});
+}));

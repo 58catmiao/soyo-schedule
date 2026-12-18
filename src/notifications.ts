@@ -134,20 +134,20 @@ export async function scheduleReminders(
   reminders: Reminder[],
   /** 这一轮还作不作数：过期了就别再 cancelAll / 继续往里塞（返回 false 就停） */
   stillWanted?: () => boolean
-): Promise<number> {
-  if (!isNotificationSupported()) return 0;
+): Promise<Reminder[]> {
+  if (!isNotificationSupported()) return [];
 
   // channel 不存在的话 Android 会直接把这条通知丢掉，排期前必须确保它已经建好
   await ensureChannel();
-  if (stillWanted && !stillWanted()) return 0;
+  if (stillWanted && !stillWanted()) return [];
   await Notifications.cancelAllScheduledNotificationsAsync();
 
-  let scheduled = 0;
+  const submitted = new Map<string, Reminder>();
   for (const reminder of reminders) {
     if (stillWanted && !stillWanted()) break;
     if (reminder.fireAt.getTime() <= Date.now()) continue;
     try {
-      await Notifications.scheduleNotificationAsync({
+      const id = await Notifications.scheduleNotificationAsync({
         content: reminderContent(reminder.title, reminder.body, { courseId: reminder.courseId }),
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -157,12 +157,14 @@ export async function scheduleReminders(
           delivery: 'bestEffort',
         },
       });
-      scheduled += 1;
+      submitted.set(id, reminder);
     } catch {
       // 单条排不上（系统限额、被电池策略拒掉）不该把后面几十条一起断掉
     }
   }
-  return scheduled;
+  if (!submitted.size || (stillWanted && !stillWanted())) return [];
+  const pending = new Set((await Notifications.getAllScheduledNotificationsAsync()).map((r) => r.identifier));
+  return [...submitted].filter(([id]) => pending.has(id)).map(([, reminder]) => reminder);
 }
 
 /**

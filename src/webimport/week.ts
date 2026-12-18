@@ -10,7 +10,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function weekOf(start: Date, date: Date): number {
   const s = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const t = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.floor((t.getTime() - s.getTime()) / DAY_MS / 7) + 1;
+  return Math.floor(Math.round((t.getTime() - s.getTime()) / DAY_MS) / 7) + 1;
 }
 
 /** 周次标记：允许一层嵌套括号，郑大会写 `(11-15(单)周)` */
@@ -112,10 +112,10 @@ export function parseWeekList(token: string): number[] {
     if (range) {
       const from = Number(range[1]);
       const to = Number(range[2]);
-      for (let w = Math.min(from, to); w <= Math.max(from, to); w += 1) weeks.push(w);
+      for (let w = Math.max(1, Math.min(from, to)); w <= Math.min(40, Math.max(from, to)); w += 1) weeks.push(w);
       continue;
     }
-    if (/^\d+$/.test(part)) weeks.push(Number(part));
+    if (/^\d+$/.test(part) && Number(part) >= 1 && Number(part) <= 40) weeks.push(Number(part));
   }
 
   const unique = [...new Set(weeks)].sort((a, b) => a - b);

@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Todo } from '../types';
 import { describeDate } from '../todos';
-import { colors, glassCard, radius, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 import { safeTop } from '../safeArea';
+import type { Campus } from '../campus';
+import { CampusScene } from '../components/CampusScene';
 
 interface Props {
+  campus: Campus;
   todos: Todo[];
   today: string;
   onCreate: () => void;
@@ -33,6 +36,7 @@ function TodoRow({
   onOpen: () => void;
   onToggle: () => void;
 }) {
+  const styles = useStyles();
   const overdue = !todo.done && todo.date < today;
   const when = describeDate(todo.date, today);
   const meta = overdue ? `逾期 · ${when}` : todo.note ? `${when} · ${todo.note}` : when;
@@ -70,6 +74,7 @@ function TodoRow({
  * 这一页按「逾期 / 今天 / 后续 / 已完成」四段把所有待办摊开，新建也从这里进。
  */
 export function TodosScreen({
+  campus,
   todos,
   today,
   onCreate,
@@ -77,6 +82,7 @@ export function TodosScreen({
   onToggleTodo,
   onClearDone,
 }: Props) {
+  const styles = useStyles();
   const topPad = safeTop();
   /** 清理已完成要点两次：第一次只上膛，几秒后自己退弹 */
   const [clearArmed, setClearArmed] = useState(false);
@@ -117,7 +123,7 @@ export function TodosScreen({
       >
         <View style={styles.topRow}>
           <Text style={styles.title}>待办</Text>
-          <View style={styles.spacer} />
+          <CampusScene campus={campus} compact />
           <Pressable onPress={onCreate} hitSlop={8} style={styles.textBtnHit}>
             <Text style={styles.textBtn}>＋ 新建</Text>
           </Pressable>
@@ -186,11 +192,11 @@ export function TodosScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, glassCard }) => StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
   body: { paddingHorizontal: 16, paddingBottom: 20 },
-  topRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  topRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50 },
   title: {
     fontSize: t.display,
     fontWeight: '700',
@@ -257,4 +263,4 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: t.title, fontWeight: '600', color: colors.ink },
   emptyHint: { marginTop: 6, fontSize: t.body, lineHeight: 21, color: colors.inkSoft },
   pressed: { opacity: 0.66 },
-});
+}));

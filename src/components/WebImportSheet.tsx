@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Modal,
+  ScrollView,
   Pressable,
   StyleSheet,
   Text,
@@ -11,9 +12,12 @@ import Constants from 'expo-constants';
 
 import WebViewHost from './WebViewHost';
 import { recordImportLog } from '../importLog';
-import { colors } from '../theme';
+import { themedStyles, useTheme } from '../theme';
 import { safeTop } from '../safeArea';
-import type { Course, Semester } from '../types';
+import type { AppData, Semester, Term } from '../types';
+import { mergeImport } from '../library';
+import { Action, usePanelStyles } from './Panel';
+import { Diff } from './LibraryPanel';
 import {
   applyCaptured,
   cellsToRows,
@@ -43,9 +47,9 @@ export const LOGIN_URL = `https://cas.s.zzu.edu.cn/cas/login?service=${encodeURI
 
 export interface WebImportSheetProps {
   visible: boolean;
-  semester: Semester;
+  current: AppData;
   onClose: () => void;
-  onImported: (semester: Semester, courses: Course[]) => void;
+  onImported: (term: Term) => void;
 }
 
 type ImportFailureKind = 'network' | 'login' | 'parse';
@@ -157,10 +161,19 @@ function describeGrid(
 
 export default function WebImportSheet({
   visible,
-  semester,
+  current,
   onClose,
   onImported,
 }: WebImportSheetProps) {
+  const styles = useStyles();
+  const ui = usePanelStyles();
+  const { colors } = useTheme();
+  const { semester } = current;
+  const [incoming, setIncoming] = useState<ReturnType<typeof applyCaptured>>();
+  const [preserve, setPreserve] = useState(true);
+  const original = current.history?.find((term) => term.semester.startDate === incoming?.semester.startDate) ?? current;
+  const preview = useMemo(() => incoming && mergeImport(original, incoming, preserve),
+    [original, incoming, preserve]);
   const topPad = safeTop();
   const [capture, setCapture] = useState<CaptureState>(emptyCapture);
   /** 当前要打开的地址；换地址靠给 WebView 换 key 重挂 */
@@ -223,6 +236,8 @@ export default function WebImportSheet({
   useEffect(() => stopScrape, [stopScrape]);
 
   const reset = useCallback(() => {
+    setIncoming(undefined);
+    setPreserve(true);
     stopScrape();
     foundRef.current = false;
     setCapture(emptyCapture());
@@ -363,9 +378,8 @@ export default function WebImportSheet({
       // 抓到了行不等于解析得出课：日期/节次全不合法时会得到 0 门课。
       // 那时不能 reset + onImported(空课表) 把原课表整份盖掉 —— 当解析失败处理，留住现场。
       if (result.courses.length === 0) throw new Error('没有解析出可导入的课程，请检查抓到的记录');
-      reset();
-      onImported(result.semester, result.courses);
-      onClose();
+      stopScrape();
+      setIncoming(result);
     } catch (error) {
       // 抓到数据却读不成课程：单独一类，重试就是再解析一遍
       setFailure({
@@ -375,7 +389,7 @@ export default function WebImportSheet({
     } finally {
       setBusy(false);
     }
-  }, [capture, onClose, onImported, reset, usedSemester]);
+  }, [capture, stopScrape, usedSemester]);
 
   /** 页面本身打不开（断网 / 门户挂了），WebView 会直接报错 */
   const handleWebError = useCallback((description: string) => {
@@ -451,7 +465,7 @@ export default function WebImportSheet({
       animationType="slide"
       transparent={false}
       statusBarTranslucent
-      onRequestClose={handleClose}
+      onRequestClose={preview ? () => setIncoming(undefined) : handleClose}
     >
       <View style={[styles.root, { paddingTop: topPad }]}>
         <View style={styles.topBar}>
@@ -527,16 +541,36 @@ export default function WebImportSheet({
             {busy ? (
               <ActivityIndicator color={colors.surface} />
             ) : (
-              <Text style={styles.applyText}>应用到课表</Text>
+              <Text style={styles.applyText}>核对变化</Text>
             )}
           </Pressable>
         </View>
+        {preview && (
+          <View style={[StyleSheet.absoluteFill, styles.root, { paddingTop: topPad + 12 }]}>
+            <View style={styles.topBar}>
+              <Text style={styles.title}>导入前核对</Text>
+              <Pressable onPress={() => setIncoming(undefined)} hitSlop={10}>
+                <Text style={styles.topBtnText}>返回网页</Text>
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={[ui.body, { paddingBottom: 48 }]}>
+              {original !== current && <Text style={ui.text}>这个学期已在历史中。原记录会保留为上一版，当前学期将归档。</Text>}
+              {original.semester.startDate === preview.semester.startDate && !!original.courses.length && <>
+                <Action label={preserve ? '✓ 保留手填课程和本地修改' : '用教务课表替换全部课程'} run={() => setPreserve(!preserve)} />
+                <Text style={ui.small}>点上方可切换方式。保留时沿用课程颜色和本版本起记录的手动编辑。旧版本的其他改动请核对下方变化。</Text>
+              </>}
+              {!!incoming?.skipped && <Text style={ui.error}>有 {incoming.skipped} 条记录的日期或节次不在有效范围，已跳过。请核对学期与课表完整性。</Text>}
+              <Diff before={original} after={preview} />
+              <Action primary label="确认导入" run={() => { onImported(preview); handleClose(); }} />
+            </ScrollView>
+          </View>
+        )}
       </View>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -644,4 +678,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.onPrimary,
   },
-});
+}));

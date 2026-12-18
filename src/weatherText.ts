@@ -163,4 +163,9 @@ export function pickHourPoints(hours: HourPoint[], now: Date): HourPoint[] {
 }
 
 /** 三小时内的缓存算新鲜：天气不会三小时就变一次 */
+export function freshWeather(w: Weather | null, now: Date): w is Weather {
+  return !!w && now.getTime() >= w.fetchedAt && now.getTime() - w.fetchedAt < WEATHER_TTL_MS
+    && new Date(w.fetchedAt).toDateString() === now.toDateString();
+}
+
 export const WEATHER_TTL_MS = 3 * 60 * 60 * 1000;

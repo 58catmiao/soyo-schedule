@@ -1,5 +1,5 @@
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
-import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 
 interface Props {
   visible: boolean;
@@ -9,6 +9,7 @@ interface Props {
 }
 
 export function PinHintModal({ visible, accepted, onClose }: Props) {
+  const styles = useStyles();
   return (
     <Modal
       visible={visible}
@@ -29,7 +30,7 @@ export function PinHintModal({ visible, accepted, onClose }: Props) {
           <Text style={styles.step}>2. 选择「添加小部件 / 桌面小组件」</Text>
           <Text style={styles.step}>3. 找到「soyo」，选择「soyo 今日课表」并拖到桌面</Text>
           <Text style={styles.note}>
-            添加后无需手动维护：课表变化或打开 soyo 时，组件会自动刷新。
+            长按调整大小。小号看下一节，中号看今天，拉宽后能同时看今天与明天。有课时显示，桌面可能延迟刷新。
           </Text>
           <Pressable
             onPress={onClose}
@@ -43,7 +44,7 @@ export function PinHintModal({ visible, accepted, onClose }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   pressed: { opacity: 0.7 },
   backdrop: {
     flex: 1,
@@ -72,4 +73,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
-});
+}));

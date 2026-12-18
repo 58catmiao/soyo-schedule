@@ -17,7 +17,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
+import { radius, type as t, themedStyles, useTheme } from '../theme';
 import { safeBottom } from '../safeArea';
 import { openPayPage } from '../sponsor';
 import { PaperPlaneButton } from './PaperPlaneButton';
@@ -38,6 +38,8 @@ export type SponsorSheetProps = {
 };
 
 export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [step, setStep] = useState<Step>('amount');
   const [customOpen, setCustomOpen] = useState(false);
   const [customText, setCustomText] = useState('');
@@ -315,7 +317,7 @@ export function SponsorSheet({ visible, onClose }: SponsorSheetProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { flex: 1, ...backdropDim },
   sheet: {
@@ -484,4 +486,4 @@ const styles = StyleSheet.create({
     marginTop: 18,
     alignItems: 'center',
   },
-});
+}));

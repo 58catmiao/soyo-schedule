@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Course, Parity, PARITY_LABELS, Semester, WEEKDAY_LABELS, Weekday, WEEKDAYS } from '../types';
 import { describeWeeks, expandWeeks, formatWeeks, isRegularWeeks } from '../schedule';
-import { backdropDim, colors, coursePalette, radius, sheetSurface, type as t } from '../theme';
+import { coursePalette, radius, type as t, themedStyles, useTheme } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -44,6 +44,7 @@ function Stepper({
   suffix?: string;
   onChange: (next: number) => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.stepper}>
       <Text style={styles.stepperLabel}>{label}</Text>
@@ -84,9 +85,12 @@ export function AddCourseSheet({
   onClose,
   onSave,
 }: Props) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { translateY, dragHandlers } = useSheetDrag(onClose);
   const [name, setName] = useState('');
   const [teacher, setTeacher] = useState('');
+  const [bring, setBring] = useState('');
   const [location, setLocation] = useState('');
   const [weekday, setWeekday] = useState<Weekday>(1);
   const [periodStart, setPeriodStart] = useState(1);
@@ -119,6 +123,7 @@ export function AddCourseSheet({
   useEffect(() => {
     if (!visible) return;
     setError(null);
+    setBring(initial?.bring ?? '');
     if (initial) {
       const kept = [...new Set(initial.weeks)].sort((a, b) => a - b);
       const weeks = describeWeeks(kept);
@@ -199,6 +204,7 @@ export function AddCourseSheet({
       name: name.trim(),
       teacher: teacher.trim() || undefined,
       location: location.trim() || undefined,
+      bring: bring.trim() || undefined,
       weekday,
       periodStart: Math.min(periodStart, periodEnd),
       periodEnd: Math.max(periodStart, periodEnd),
@@ -275,6 +281,15 @@ export function AddCourseSheet({
               </View>
             </View>
 
+            {initial?.byWeek ? (
+              <Text style={styles.fieldLabel}>教务有分周安排。修改教师或地点会统一所有周的对应信息。</Text>
+            ) : null}
+            <Text style={styles.fieldLabel}>上课要带 · 用于前一晚预告</Text>
+            <TextInput
+              value={bring} onChangeText={setBring} maxLength={60}
+              style={styles.input} placeholder="选填，如实验服、计算器"
+              placeholderTextColor={colors.textTertiary}
+            />
             <Text style={styles.fieldLabel}>星期</Text>
             <View style={styles.chipRow}>
               {WEEKDAYS.map((wd) => (
@@ -409,7 +424,7 @@ export function AddCourseSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   fill: { flex: 1 },
   backdrop: { flex: 1, ...backdropDim },
   sheet: {
@@ -540,4 +555,4 @@ const styles = StyleSheet.create({
   saveBtnDisabled: { backgroundColor: colors.disabled },
   saveBtnText: { fontSize: t.bodyLg, fontWeight: '600', color: colors.onPrimary },
   pressed: { opacity: 0.7 },
-});
+}));

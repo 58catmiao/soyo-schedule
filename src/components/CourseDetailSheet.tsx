@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Course, Semester, WEEKDAY_LABELS } from '../types';
 import { describeWeeks, formatWeeks, isRegularWeeks } from '../schedule';
-import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 type Props = {
@@ -20,6 +20,7 @@ type Props = {
  * 在浏览器里点了完全没有反应。所以详情、删除确认全部自绘，Web 与原生同一套。
  */
 export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete }: Props) {
+  const styles = useStyles();
   const [armed, setArmed] = useState(false);
   const { translateY, dragHandlers } = useSheetDrag(onClose);
 
@@ -64,6 +65,11 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
     { label: '教师', value: course.teacher?.trim() || '—' },
     { label: '地点', value: course.location?.trim() || '—' },
   ];
+
+  if (course.bring) rows.push({ label: '携带', value: course.bring });
+  if (course.byWeek) {
+    rows.push({ label: '说明', value: '教师和地点按所选课次显示，编辑会修改整门课。' });
+  }
 
   return (
     <Modal
@@ -149,7 +155,7 @@ export function CourseDetailSheet({ course, semester, onClose, onEdit, onDelete 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   backdrop: {
     position: 'absolute',
@@ -217,4 +223,4 @@ const styles = StyleSheet.create({
   closeHit: { minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
   closeText: { fontSize: t.body, color: colors.inkSoft, fontWeight: '600' },
   pressed: { opacity: 0.7 },
-});
+}));

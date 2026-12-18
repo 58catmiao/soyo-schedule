@@ -1,6 +1,6 @@
 {
   "name": "soyo-schedule",
-  "version": "1.12.6",
+  "version": "1.13.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -36,10 +36,12 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "eslint .",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "verify:apk": "node scripts/verify-apk.mjs",
     "typecheck": "tsc --noEmit",
-    "build:test": "tsc src/schedule.ts src/types.ts src/reminders.ts src/courseText.ts src/weatherText.ts src/skin.ts src/theme.ts src/seed.ts src/webimport.ts src/widget/select.ts src/recap.ts src/sponsor.ts src/updater.ts --ignoreConfig --outDir .tmp --rootDir src --module commonjs --target es2020 --skipLibCheck --esModuleInterop",
+    "build:test": "tsc src/availability.ts src/day.ts src/library.ts src/storage.ts src/hooks/useReminderScheduling.ts src/schedule.ts src/types.ts src/reminders.ts src/courseText.ts src/weatherText.ts src/skin.ts src/campus.ts src/theme.ts src/seed.ts src/webimport.ts src/widget/select.ts src/recap.ts src/sponsor.ts src/updater.ts --ignoreConfig --outDir .tmp --rootDir src --module commonjs --target es2020 --skipLibCheck --esModuleInterop",
     "pretest": "npm run build:test",
-    "test": "node scripts/verify-coursetext.js && node scripts/verify-weather.js && node scripts/verify-schedule.js && node scripts/verify-reminders.js && node scripts/verify-webimport.js && node scripts/verify-webdom.js && node scripts/verify-widget.js && node scripts/verify-recap.js && node scripts/verify-updater.js && node scripts/verify-regressions.js"
+    "test": "node scripts/verify-coursetext.js && node scripts/verify-weather.js && node scripts/verify-schedule.js && node scripts/verify-reminders.js && node scripts/verify-webimport.js && node scripts/verify-webdom.js && node scripts/verify-widget.js && node scripts/verify-recap.js && node scripts/verify-updater.js && node scripts/verify-regressions.js && node scripts/verify-skin.js && node scripts/verify-flow.js"
   },
   "repository": {
     "type": "git",

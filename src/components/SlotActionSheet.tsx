@@ -1,5 +1,5 @@
 import { Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -27,6 +27,7 @@ export function SlotActionSheet({
   onAddTodo,
   onClose,
 }: Props) {
+  const styles = useStyles();
   const { translateY, dragHandlers } = useSheetDrag(onClose);
 
   return (
@@ -85,7 +86,7 @@ export function SlotActionSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   fill: { flex: 1 },
   backdrop: { flex: 1, ...backdropDim },
   sheet: {
@@ -137,4 +138,4 @@ const styles = StyleSheet.create({
   cancelBtn: { marginTop: 12, height: 44, alignItems: 'center', justifyContent: 'center' },
   cancelText: { fontSize: t.body, color: colors.inkSoft },
   pressed: { opacity: 0.7 },
-});
+}));

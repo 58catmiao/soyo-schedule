@@ -16,7 +16,7 @@ export async function refreshTodayWidget(data: AppData): Promise<void> {
   try {
     await requestWidgetUpdate({
       widgetName: WIDGET_NAME,
-      renderWidget: (info) => renderTodayWidget(data, new Date(), info.height),
+      renderWidget: (info) => renderTodayWidget(data, new Date(), info.height, info.width),
     });
   } catch {
     // 桌面没有组件时不必打扰用户

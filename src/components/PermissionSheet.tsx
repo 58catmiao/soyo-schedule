@@ -1,6 +1,6 @@
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { PermissionSnapshot } from '../permissions';
-import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -40,6 +40,7 @@ export function PermissionSheet({
   onOpenAppSettings,
   onClose,
 }: Props) {
+  const styles = useStyles();
   const { translateY, dragHandlers } = useSheetDrag(onClose);
   const notify = statusOf(snapshot.notifications);
   const alarm = statusOf(snapshot.exactAlarm);
@@ -170,7 +171,7 @@ export function PermissionSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   fill: { flex: 1 },
   backdrop: { flex: 1, ...backdropDim },
   sheet: {
@@ -235,4 +236,4 @@ const styles = StyleSheet.create({
   },
   ghostText: { fontSize: t.meta, color: colors.ink, fontWeight: '600' },
   pressed: { opacity: 0.7 },
-});
+}));

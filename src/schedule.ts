@@ -47,7 +47,7 @@ export function weekdayOf(date: Date): Weekday {
 export function weekOfDate(date: Date, semester: Semester): number {
   const start = parseISODate(semester.startDate);
   const target = midnightOf(date);
-  const diffDays = Math.floor((target.getTime() - start.getTime()) / DAY_MS);
+  const diffDays = Math.round((target.getTime() - start.getTime()) / DAY_MS);
   return Math.floor(diffDays / 7) + 1;
 }
 
@@ -131,7 +131,10 @@ export function isRegularWeeks(weeks: number[]): boolean {
 
 /** 该周要上的课 */
 export function coursesInWeek(courses: Course[], week: number): Course[] {
-  return courses.filter((c) => c.weeks.includes(week));
+  return courses.filter((c) => c.weeks.includes(week)).map((c) => {
+    const fields = c.byWeek?.[week];
+    return fields ? { ...c, ...fields } : c;
+  });
 }
 
 /** 该周某天要上的课，按开始节次排序 */
@@ -207,7 +210,9 @@ export interface UpcomingSession {
   date: Date;
   startsAt: Date;
   endsAt: Date;
-}/**
+}
+
+/**
  * 从 now 起未来 days 天内所有真实要上的课次。
  * 用于提醒排期：只排真实存在的课，不排「每周固定」的抽象规则。
  */
@@ -217,31 +222,12 @@ export function upcomingSessions(
   now: Date,
   days: number
 ): UpcomingSession[] {
-  const base = mondayOf(now);
-  const weeksToScan = new Set<number>();
-  const maxWeek = Math.ceil(days / 7) + 1;
-  for (let i = 0; i < maxWeek; i += 1) {
-    const d = addDays(base, i * 7);
-    weeksToScan.add(weekOfDate(d, semester));
-  }
-
   const out: UpcomingSession[] = [];
   const limit = addDays(now, days);
-
-  for (const week of weeksToScan) {
-    if (week < 1 || week > semester.totalWeeks + 1) continue;
-    for (const course of coursesInWeek(courses, week)) {
-      const day = dateOf(week, course.weekday, semester);
-      const slot = periodSlot(semester.periods, course.periodStart);
-      const endSlot = periodSlot(semester.periods, course.periodEnd);
-      if (!slot) continue;
-      const startsAt = atTime(day, slot.start);
-      const endsAt = atTime(day, endSlot ? endSlot.end : slot.end);
-      // 只看「还没下课」的：正在上的那节要留下来（今天页的「正在上课」卡片靠它），
-      // 提醒那边会自己跳过 fireAt 已经过去的条目，不会因此多弹通知。
-      if (endsAt.getTime() <= now.getTime()) continue;
-      if (startsAt.getTime() > limit.getTime()) continue;
-      out.push({ course, date: day, startsAt, endsAt });
+  for (let date = midnightOf(now); date <= limit; date = addDays(date, 1)) {
+    for (const { course, startsAt, endsAt } of sessionsOnDate(courses, semester, date)) {
+      if (!startsAt || !endsAt || endsAt <= now || startsAt > limit) continue;
+      out.push({ course, date, startsAt, endsAt });
     }
   }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Course, Semester, Todo, WEEKDAY_LABELS, WEEKDAYS, Weekday } from '../types';
 import { coursesInWeek, datesOfWeek, toISODate } from '../schedule';
@@ -11,7 +11,7 @@ import {
   NAME_TRACK_NARROW,
   planBlockText,
 } from '../courseText';
-import { colors, glassCard, radius, type as t } from '../theme';
+import { radius, type as t, courseNightColor, themedStyles, useTheme } from '../theme';
 
 const LABEL_W = 16;
 const CELL_H = 58;
@@ -20,6 +20,9 @@ interface Props {
   semester: Semester;
   courses: Course[];
   week: number;
+  todayIso: string;
+  highlight?: string;
+  onDay: (date: Date) => void;
   onPressCourse: (course: Course) => void;
   onLongPressCourse: (course: Course) => void;
   /** 仅用于表头的小圆点：某天有待办就让日期下面亮一个点 */
@@ -32,15 +35,20 @@ interface Props {
  * 一周课表：整块是一张毛玻璃卡，格线极淡，课块自己带颜色。
  * 课表是本 App 的正脸，玻璃卡把它和柔光底分开，扫起来不费眼。
  */
-export function TimetableGrid({
+export const TimetableGrid = memo(function TimetableGrid({
   semester,
   courses,
   week,
+  todayIso,
+  highlight,
+  onDay,
   onPressCourse,
   onLongPressCourse,
   todos,
   onPressBlank,
 }: Props) {
+  const styles = useStyles();
+  const { dark } = useTheme();
   // fontScale 一起取：系统字号调大后一行能塞下的字会变少，裁剪得按实际字号算
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // 用实际量到的容器宽度，而不是窗口宽度：Web 上有滚动条会吃掉十几像素，
@@ -53,7 +61,6 @@ export function TimetableGrid({
   const dayCellW = dayW - HAIR;
   const labelCellW = LABEL_W - HAIR;
   const dates = useMemo(() => datesOfWeek(week, semester), [week, semester]);
-  const todayIso = toISODate(new Date());
   const periods = semester.periods;
   const blocks = useMemo(() => coursesInWeek(courses, week), [courses, week]);
 
@@ -128,8 +135,11 @@ export function TimetableGrid({
             const isToday = toISODate(dates[i]) === todayIso;
             const todoDots = todos ? pendingCountOn(todos, toISODate(dates[i])) : 0;
             return (
-              <View
+              <Pressable
                 key={wd}
+                accessibilityRole="button"
+                accessibilityLabel={`查看周${WEEKDAY_LABELS[wd]} ${dates[i].getDate()} 日安排`}
+                onPress={() => onDay(dates[i])}
                 style={[styles.headerCell, { width: dayCellW }, isToday && styles.headerCellToday]}
               >
                 <Text style={[styles.headerWeekday, isToday && styles.headerTextToday]}>
@@ -139,7 +149,7 @@ export function TimetableGrid({
                   {dates[i].getDate()}
                 </Text>
                 {todoDots > 0 ? <View style={styles.headerTodoDot} /> : null}
-              </View>
+              </Pressable>
             );
           })}
         </View>
@@ -221,8 +231,9 @@ export function TimetableGrid({
                     height: height - 2,
                     left,
                     width,
-                    backgroundColor: course.color,
+                    backgroundColor: dark ? courseNightColor(course.color) : course.color,
                   },
+                  course.id === highlight && styles.highlight,
                   pressed && styles.blockPressed,
                 ]}
               >
@@ -249,9 +260,10 @@ export function TimetableGrid({
       </View>
     </View>
   );
-}
+});
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, dark, glassCard }) => StyleSheet.create({
+  highlight: { borderColor: colors.primary },
   card: {
     marginHorizontal: 4,
     marginTop: 12,
@@ -324,7 +336,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     borderRadius: radius.block,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.75)',
+    borderColor: dark ? colors.line : 'rgba(255,255,255,0.75)',
     // 列宽只有五十来像素，左右内边距必须抠着给：省下来的每一点都是课程名的字宽
     paddingLeft: 3,
     paddingRight: 3,
@@ -360,6 +372,6 @@ const styles = StyleSheet.create({
     fontSize: t.micro,
     lineHeight: META_LINE,
     fontWeight: '500',
-    color: '#3E4A57',
+    color: dark ? colors.inkSoft : '#3E4A57',
   },
-});
+}));

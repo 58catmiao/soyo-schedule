@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
-import { colors, type as t } from '../theme';
+import { type as t, themedStyles, useTheme } from '../theme';
 import { tick } from '../click';
 
 /**
@@ -42,6 +42,8 @@ export function LeadDial({
   /** 松手后才回调，拖动过程不写存储、不重排通知 */
   onChange: (minutes: number) => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const nearestIndex = useCallback((minutes: number) => {
     let best = 0;
     for (let i = 1; i < VALUES.length; i += 1) {
@@ -301,7 +303,7 @@ function labelOf(minutes: number): string {
   return minutes === 0 ? '上课时' : `提前 ${minutes} 分钟`;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   wrap: { alignItems: 'center', marginTop: 12 },
   box: {
     width: BOX,
@@ -368,4 +370,4 @@ const styles = StyleSheet.create({
   },
   unit: { fontSize: t.micro, fontWeight: '600', color: colors.inkSoft, marginTop: 1 },
   hint: { marginTop: 6, fontSize: t.micro, color: colors.inkFaint },
-});
+}));

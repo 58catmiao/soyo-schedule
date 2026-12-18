@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Todo } from '../types';
 import { describeDateFull, makeTodoId, shiftISODate } from '../todos';
-import { backdropDim, colors, radius, sheetSurface, type as t } from '../theme';
+import { radius, type as t, themedStyles, useTheme } from '../theme';
 import { useSheetDrag } from './useSheetDrag';
 
 interface Props {
@@ -35,6 +35,8 @@ interface Props {
  * 做什么、哪天、备注。待办的要义是快，多一个字段就多一次犹豫。
  */
 export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, onDelete }: Props) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const { translateY, dragHandlers } = useSheetDrag(onClose);
   const [title, setTitle] = useState('');
   const [todoDate, setTodoDate] = useState(date);
@@ -224,7 +226,7 @@ export function AddTodoSheet({ visible, date, today, initial, onClose, onSave, o
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, sheetSurface, backdropDim }) => StyleSheet.create({
   fill: { flex: 1 },
   backdrop: { flex: 1, ...backdropDim },
   sheet: {
@@ -341,4 +343,4 @@ const styles = StyleSheet.create({
   deleteText: { fontSize: t.body, color: colors.danger },
   deleteTextArmed: { color: colors.onPrimary, fontWeight: '600' },
   pressed: { opacity: 0.7 },
-});
+}));

@@ -1,7 +1,6 @@
 import { type ComponentRef, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
-  Image,
   Modal,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -16,21 +15,20 @@ import {
 import { Course, Semester, WEEKDAY_LABELS, Weekday } from '../types';
 import { buildRecap, hasRecap, RecapStats } from '../recap';
 import { dateOf, datesOfWeek, periodSlot, weekOfDate } from '../schedule';
-import { colors, radius, shadow, type as t } from '../theme';
+import { radius, shadow, type as t, themedStyles, useTheme } from '../theme';
 import { safeBottom, safeTop } from '../safeArea';
+import type { Campus } from '../campus';
+import { CampusPicture } from '../components/CampusScene';
 import { MarkerHighlight, type MarkerRow } from '../components/MarkerHighlight';
 import { useAndroidBack } from '../hooks/useAndroidBack';
 
-/** 学期回顾：七页横向翻页，最后一页是分享卡。
+/** 学期回顾：九页横向翻页，最后一页是分享卡。
  *  view-shot 用 require 兜底；expo-file-system 只动态 import（静态引会把网页版刷白，见 apkUpdate）。
  *  样式表叫 s：文件卡在 20KB，每个引用省五个字节。 */
 
-const PAGE_COUNT = 7;
-const INDEXES = [0, 1, 2, 3, 4, 5, 6];
+const PAGE_COUNT = 9;
+const INDEXES = Array.from({ length: PAGE_COUNT }, (_, i) => i);
 const PAD = 24;
-const BACKGROUND = require('../../assets/skins/skin-final.jpg');
-const COVER = require('../../assets/recap/cover.jpg');
-
 type CardRef = RefObject<ComponentRef<typeof View> | null>;
 
 function loadViewShot(): { captureRef: (target: unknown, options?: Record<string, unknown>) => Promise<string> } | null {
@@ -48,13 +46,15 @@ const dayRange = (dates: Date[]) =>
   dates.length === 0 ? '' : `${md(dates[0])} – ${md(dates[dates.length - 1])}`;
 
 interface Props {
+  campus: Campus;
   visible: boolean;
   semester: Semester;
   courses: Course[];
   onClose: () => void;
 }
 
-export function RecapScreen({ visible, semester, courses, onClose }: Props) {
+export function RecapScreen({ campus, visible, semester, courses, onClose }: Props) {
+  const s = useStyles();
   const { width, height } = useWindowDimensions();
   const stats = useMemo(() => buildRecap(semester, courses), [semester, courses]);
   const [page, setPage] = useState(0);
@@ -313,25 +313,34 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
         </View>
       ) : null,
     },
+    {
+      label: '学期热力图',
+      value: stats.fullDays,
+      unit: '天满课',
+      say: '每天所有节次都排上课算满课。每列是一周，从周一到周日，颜色越深，课越满。',
+      extra: <Heatmap stats={stats} />,
+    },
+    {
+      label: '课程分布',
+      value: stats.bySubject.length,
+      unit: '门课',
+      say: '按课名合并，连堂算一次。看看哪些课陪你度过了这学期。',
+      extra: <View style={{ gap: 12 }}>{stats.bySubject.map(({ name, count }) => (
+        <View key={name} style={{ gap: 4 }}>
+          <Axis left={name} right={count + ' 次'} />
+          <View style={[s.subjectBar, { width: `${100 * count / stats.bySubject[0].count}%` }]} />
+        </View>
+      ))}</View>,
+    },
   ];
 
   const renderPage = (index: number) => {
     if (index === 0) {
-      const heroH = Math.min(290, Math.max(180, Math.round(stageH * 0.38)));
-      // 封面原图 500×281，九成像素亮度在 245 以上（雾 + 雪），有内容的只有左边那道树线。
-      // 整张 cover 进画框时，居中裁掉的恰好是树线，画框里只剩上半截白——所以放大并锚在左下角，
-      // 把树线拉回画里、把白雾推出画外：主体靠构图立起来，而不是把整张照片压暗发灰。
-      const heroW = width - PAD * 2;
-      const zoomW = Math.round(heroW * 1.7);
-      const zoomH = Math.round((zoomW * 281) / 500);
+      const heroW = Math.min(480, width - PAD * 2);
       return (
         <View style={s.center}>
-          <View style={[s.hero, { height: heroH }]}>
-            <Image
-              source={COVER}
-              resizeMode="cover"
-              style={{ position: 'absolute', left: 0, bottom: 0, width: zoomW, height: zoomH }}
-            />
+          <View style={[s.hero, { width: heroW }]}>
+            <CampusPicture campus={campus} />
           </View>
           <View style={s.coverBody}>
             <Text style={s.label}>{coverLabel}</Text>
@@ -369,8 +378,7 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
       }}
       statusBarTranslucent
     >
-      <View style={s.root}>
-        <Image source={BACKGROUND} style={s.bg} resizeMode="cover" />
+      <View style={[s.root, { backgroundColor: campus.paper }]}>
 
         <View style={[s.topbar, { paddingTop: safeTop() }]}>
           <Pressable focusable={false} onPress={handleBack} hitSlop={10} style={s.iconBtn}><Text style={s.back}>‹</Text></Pressable>
@@ -388,7 +396,7 @@ export function RecapScreen({ visible, semester, courses, onClose }: Props) {
             onMomentumScrollEnd={onMomentumEnd}
             renderItem={({ item }) => (
               <View style={[s.page, { width, height: stageH || undefined }]}>
-                {/* 每页照列表高度撑满，内容比它高时自己往下滚（7 页分页和左右滑动都不受影响） */}
+                {/* 每页照列表高度撑满，内容比它高时自己往下滚（9 页分页和左右滑动都不受影响） */}
                 <ScrollView
                   style={s.pageScroll}
                   contentContainerStyle={s.pageBody}
@@ -440,6 +448,7 @@ interface Slide {
 }
 
 function StatPage({ slide, big }: { slide: Slide; big: number }) {
+  const s = useStyles();
   return (
     <View style={s.stat}>
       <Text style={s.label}>{slide.label}</Text>
@@ -460,9 +469,10 @@ function Num({ value, label, size, cell, wide }: {
   cell?: boolean;
   wide?: boolean;
 }) {
+  const s = useStyles();
   return (
     <View style={cell ? [s.cell, wide && s.cellWide] : undefined}>
-      <Text style={[s.num, { fontSize: size ?? t.display }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+      <Text style={[s.num, { fontSize: size ?? t.display }]} numberOfLines={typeof value === 'string' ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {value}
       </Text>
       <Text style={s.meta}>{label}</Text>
@@ -471,15 +481,17 @@ function Num({ value, label, size, cell, wide }: {
 }
 
 function Axis({ left, right }: { left: string; right: string }) {
+  const s = useStyles();
   return (
     <View style={s.axis}>
-      <Text style={s.label}>{left}</Text>
+      <Text style={[s.label, { flexShrink: 1, marginRight: 6 }]}>{left}</Text>
       <Text style={s.label}>{right}</Text>
     </View>
   );
 }
 
 function Bars({ counts, highlight, height, gap }: { counts: number[]; highlight: number; height: number; gap: number }) {
+  const s = useStyles();
   const max = Math.max(1, ...counts);
   return (
     <View style={[s.bars, { height, gap }]}>
@@ -498,6 +510,27 @@ function Bars({ counts, highlight, height, gap }: { counts: number[]; highlight:
   );
 }
 
+function Heatmap({ stats }: { stats: RecapStats }) {
+  const s = useStyles();
+  const { colors } = useTheme();
+  const peak = Math.max(1, ...stats.heat.flat());
+  return (
+    <View style={{ gap: 3 }} accessibilityLabel={`学期热力图，共 ${stats.fullDays} 天满课`}>
+      {Array.from('一二三四五六日').map((day, i) => (
+        <View key={day} style={{ flexDirection: 'row', gap: 3, alignItems: 'center' }}>
+          <Text style={s.heatDay}>{day}</Text>
+          {stats.heat.map((week, w) => (
+            <View key={w} style={[s.heatCell, week[i] > 0 && {
+              backgroundColor: colors.primary, opacity: 0.26 + 0.74 * week[i] / peak,
+            }]} />
+          ))}
+        </View>
+      ))}
+      <Axis left="第 1 周" right={`第 ${stats.heat.length} 周`} />
+    </View>
+  );
+}
+
 function ShareCard({ stats, semester, width, numSize, cardRef }: {
   stats: RecapStats;
   semester: Semester;
@@ -505,6 +538,7 @@ function ShareCard({ stats, semester, width, numSize, cardRef }: {
   numSize: number;
   cardRef: CardRef;
 }) {
+  const s = useStyles();
   const hasStreak = stats.longestStreak > 1;
   return (
     <View ref={cardRef} collapsable={false} style={s.card}>
@@ -519,7 +553,7 @@ function ShareCard({ stats, semester, width, numSize, cardRef }: {
         <Num value={stats.totalSessions} label="节课" size={numSize} cell />
         <Num value={stats.busiestWeekCount} label="最忙一周" size={numSize} cell />
         <Num value={stats.earlyCount} label="次早八" size={numSize} cell />
-        <Num value={stats.topRoom || '—'} label="最常去的教室" size={numSize} cell />
+        <Num value={stats.topRoom || '—'} label="最常去的教室" size={Math.min(numSize, Math.max(14, Math.floor((width - 100) / Math.max(2, stats.topRoom.length * 2))))} cell />
         <Num
           value={hasStreak ? `${stats.longestStreak} 节连堂` : '没有连堂'}
           label="最长的一口气"
@@ -528,21 +562,17 @@ function ShareCard({ stats, semester, width, numSize, cardRef }: {
           wide
         />
       </View>
-      <Text style={s.scFoot}>soyo 课表 · 期末回顾</Text>
+      <Heatmap stats={stats} />
+      <Text style={s.scFoot}>soyo 课表 · {stats.bySubject.length} 门课 · {stats.fullDays} 天满课</Text>
     </View>
   );
 }
 
-/**
- * 回顾页的版式。
- *
- * 这页的字直接压在季节底图（照片 + 暖纱，亮度 0.47–0.59）上：inkFaint / inkSoft 在上面实测
- * 只有 2.7–4.2:1，所以页级的小标题、说明句、轴标签、提示一律用 ink（≥7:1），
- * 层级改由字号和字重去区分；落在玻璃卡里的字仍用 inkSoft / inkFaint。
- */
-const s = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
+  subjectBar: { height: 5, backgroundColor: colors.primary, borderRadius: 4 },
+  heatDay: { color: colors.inkSoft, fontSize: 10, lineHeight: 12, width: 13 },
+  heatCell: { flex: 1, height: 10, borderRadius: 2, backgroundColor: colors.line },
   root: { flex: 1, backgroundColor: colors.bg },
-  bg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   topbar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingBottom: 4 },
   iconBtn: { minWidth: 56, height: 44, alignItems: 'center', justifyContent: 'center' },
   back: { fontSize: 27, marginTop: -4, color: colors.ink },
@@ -559,8 +589,7 @@ const s = StyleSheet.create({
   center: { flexGrow: 1, justifyContent: 'center', gap: 12 },
   // 最后一页：卡片自己撑满（flexGrow），提示只占一行，下游的空白留在这儿而不是卡片下面
   share: { flexGrow: 1, justifyContent: 'center', gap: 10 },
-  // 照片是浮在浅玻璃底上的一张卡：白描边 + 大而淡的影，和 App 里其它浮起的东西同一套
-  hero: { borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: colors.glassEdge, ...shadow.card },
+  hero: { alignSelf: 'center', aspectRatio: 1.65, borderRadius: radius.card, overflow: 'hidden', borderWidth: 1, borderColor: colors.glassEdge, ...shadow.card },
   coverBody: { gap: 10 },
   coverTitle: { fontSize: 52, fontWeight: '700', color: colors.ink, letterSpacing: -1 },
   say: { fontSize: t.bodyLg, lineHeight: 24, color: colors.ink },
@@ -610,4 +639,4 @@ const s = StyleSheet.create({
   nextText: { fontSize: t.meta, fontWeight: '600', color: colors.ink },
   hint: { fontSize: t.meta, color: colors.ink, textAlign: 'center' },
   saveHint: { fontSize: t.micro, color: colors.ink, textAlign: 'center' },
-});
+}));

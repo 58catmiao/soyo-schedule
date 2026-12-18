@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Course, Semester, Todo, Weekday } from '../types';
-import { datesOfWeek, formatRange } from '../schedule';
-import { describeLead } from '../reminders';
-import { backdropDim, colors, glassCard, glassHeader, radius, type as t } from '../theme';
+import { Course, Exam, Semester, Todo, Weekday } from '../types';
+import { datesOfWeek, formatRange, toISODate, weekOfDate } from '../schedule';
+import { nextClass, examCountdown } from '../day';
+import { DayPanel } from '../components/DayPanel';
+import { FreePanel } from '../components/FreePanel';
+import { radius, type as t, themedStyles, useTheme } from '../theme';
 import { safeTop } from '../safeArea';
+import type { Campus } from '../campus';
+import type { TermPhase } from '../skin';
+import { CampusScene, TermAccent } from '../components/CampusScene';
 import { WeekPager, WeekPagerHandle } from '../components/WeekPager';
 
 /**
@@ -16,51 +21,61 @@ const HINT_KEY = 'soyo.weekHint.v1';
 const HINT_TIMES = 3;
 
 interface Props {
+  campus: Campus;
+  phase: TermPhase | null;
   semester: Semester;
   courses: Course[];
   todos: Todo[];
   week: number;
   currentWeek: number;
-  reminderEnabled: boolean;
-  leadMinutes: number;
-  scheduledCount: number | null;
+  now: Date;
+  weather: string;
+  exam?: Exam;
+  onExams: () => void;
   onWeekChange: (week: number) => void;
   onPressCourse: (course: Course) => void;
   onLongPressCourse: (course: Course) => void;
   onPressBlank: (weekday: Weekday, period: number) => void;
   onOpenImport: () => void;
-  onOpenSettings: () => void;
   onAddCourse: () => void;
 }
 
 export function WeekScreen({
+  campus,
+  phase,
   semester,
   courses,
   todos,
   week,
   currentWeek,
-  reminderEnabled,
-  leadMinutes,
-  scheduledCount,
+  now,
+  weather,
+  exam,
+  onExams,
   onWeekChange,
   onPressCourse,
   onLongPressCourse,
   onPressBlank,
   onOpenImport,
-  onOpenSettings,
   onAddCourse,
 }: Props) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const topPad = safeTop();
-  const isCurrent = week === currentWeek;
+  const actual = weekOfDate(now, semester);
+  const isCurrent = week === actual;
+  const [day, setDay] = useState<Date | null>(null);
+  const [freeWeek, setFreeWeek] = useState<number | null>(null);
+  const showNext = isCurrent || (actual === 0 && week === 1);
+  const next = useMemo(() => showNext ? nextClass(courses, semester, now) : null,
+    [showNext, courses, semester, now]);
+  const todayIso = toISODate(now);
+  const term = { semester, courses };
   const pager = useRef<WeekPagerHandle>(null);
   const atFirst = week <= 1;
   const atLast = week >= semester.totalWeeks;
-  /** 点周次标题弹出的周次网格：只能 ±1 的时候，跳到第 12 周要点 11 次 */
   const [pickerOpen, setPickerOpen] = useState(false);
-  /**
-   * 操作提示：前几次开屏露一下，也能点右边的 × 永久收起。
-   * 常驻会白白占掉课表上方两行的位置，看得懂的人只会觉得碍事。
-   */
+  // 有课时只在前几次显示操作提示，用户可永久收起。
   const [hintVisible, setHintVisible] = useState(false);
   /** 一次会话只记一次数：课表从空到有课会重新触发下面的 effect，别连着加几次 */
   const hintCounted = useRef(false);
@@ -110,11 +125,14 @@ export function WeekScreen({
       <View style={[styles.header, { paddingTop: topPad + 8 }]}>
         <Animated.View
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.veil, { opacity: veilOpacity }]}
+          style={[StyleSheet.absoluteFill, styles.veil, { backgroundColor: campus.paper, opacity: veilOpacity }]}
         />
         <View style={styles.topRow}>
           <Text style={styles.brand}>soyo</Text>
-          <View style={styles.spacer} />
+          <View style={styles.signature}><TermAccent phase={phase} /></View>
+          <Pressable accessibilityRole="button" style={styles.textBtnHit} onPress={() => setFreeWeek(week)}>
+            <Text style={styles.textBtn}>找空闲</Text>
+          </Pressable>
           <Pressable
             onPress={onAddCourse}
             hitSlop={10}
@@ -136,48 +154,53 @@ export function WeekScreen({
         </View>
 
         <View style={styles.weekBlock}>
-          <View style={styles.weekLine}>
-            <Pressable
-              onPress={goPrev}
-              android_ripple={{ color: colors.primarySoft, radius: 22 }}
-              hitSlop={6}
-              style={({ pressed }) => [styles.arrowHit, pressed && styles.pressed]}
-            >
-              <Text style={[styles.arrow, atFirst && styles.arrowOff]}>‹</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setPickerOpen(true)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`选择周次，当前第 ${week} 周`}
-              accessibilityHint="打开周次列表，可以直接跳到任意一周"
-              style={styles.titleHit}
-            >
-              <Text style={styles.weekTitle}>第 {week} 周</Text>
-              <Text style={styles.weekCaret}>▾</Text>
-            </Pressable>
-            <Pressable
-              onPress={goNext}
-              android_ripple={{ color: colors.primarySoft, radius: 22 }}
-              hitSlop={6}
-              style={({ pressed }) => [styles.arrowHit, pressed && styles.pressed]}
-            >
-              <Text style={[styles.arrow, atLast && styles.arrowOff]}>›</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.weekMeta}>
-            <Text style={styles.weekRange}>{formatRange(datesOfWeek(week, semester))}</Text>
-            {isCurrent ? (
-              <View style={styles.nowPill}>
-                <Text style={styles.nowPillText}>本周</Text>
-              </View>
-            ) : (
-              <Pressable onPress={() => onWeekChange(currentWeek)} hitSlop={10}>
-                <Text style={styles.jump}>回到本周</Text>
+          <View style={styles.weekText}>
+            <View style={styles.weekLine}>
+              <Pressable
+                onPress={goPrev}
+                android_ripple={{ color: colors.primarySoft, radius: 22 }}
+                hitSlop={6}
+                style={({ pressed }) => [styles.arrowHit, pressed && styles.pressed]}
+              >
+                <Text style={[styles.arrow, atFirst && styles.arrowOff]}>‹</Text>
               </Pressable>
-            )}
+              <Pressable
+                onPress={() => setPickerOpen(true)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`选择周次，当前第 ${week} 周`}
+                accessibilityHint="打开周次列表，可以直接跳到任意一周"
+                style={styles.titleHit}
+              >
+                <Text style={styles.weekTitle}>第 {week} 周</Text>
+                <Text style={styles.weekCaret}>▾</Text>
+              </Pressable>
+              <Pressable
+                onPress={goNext}
+                android_ripple={{ color: colors.primarySoft, radius: 22 }}
+                hitSlop={6}
+                style={({ pressed }) => [styles.arrowHit, pressed && styles.pressed]}
+              >
+                <Text style={[styles.arrow, atLast && styles.arrowOff]}>›</Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.weekMeta}>
+              <Text style={styles.weekRange}>{formatRange(datesOfWeek(week, semester))}</Text>
+              {actual < 1 || actual > semester.totalWeeks ? (
+                <Text style={styles.jump}>{actual < 1 ? '尚未开学' : '学期结束'}</Text>
+              ) : isCurrent ? (
+                <View style={styles.nowPill}>
+                  <Text style={styles.nowPillText}>本周</Text>
+                </View>
+              ) : (
+                <Pressable onPress={() => onWeekChange(currentWeek)} hitSlop={10}>
+                  <Text style={styles.jump}>回到本周</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
+          <CampusScene campus={campus} />
         </View>
       </View>
 
@@ -190,9 +213,35 @@ export function WeekScreen({
           useNativeDriver: false,
         })}
       >
+        {exam && (
+          <Pressable accessibilityRole="button" onPress={onExams} style={styles.reminderLine}>
+            <View style={styles.spacer}>
+              <Text style={styles.focusLabel}>{examCountdown(exam, now)} · {exam.date.slice(5)} {exam.time}</Text>
+              <Text style={styles.focusName}>{exam.name}{exam.room && ' · ' + exam.room}</Text>
+            </View>
+            <Text style={styles.reminderChevron}>›</Text>
+          </Pressable>
+        )}
+        {next ? (
+          <Pressable accessibilityRole="button" onPress={() => onPressCourse(next.course)}
+            style={({ pressed }) => [styles.reminderLine, pressed && styles.pressed]}>
+            <View style={[styles.rail, { backgroundColor: next.course.color }]} />
+            <View style={styles.spacer}>
+              <Text style={styles.focusLabel}>{next.when} · {next.countdown}</Text>
+              <Text style={styles.focusName} numberOfLines={2}>{next.course.name}</Text>
+              <Text style={styles.focusRoom} numberOfLines={2}>
+                {[next.today && next.time, next.course.location || '教室未定', next.course.bring && '带上' + next.course.bring].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+            {next.today && !!weather && <Text style={styles.weather}>{weather.replace('℃ ', '℃\n')}</Text>}
+            <Text style={styles.reminderChevron}>›</Text>
+          </Pressable>
+        ) : isCurrent && courses.length > 0 ? (
+          <Text style={styles.freeText}>未来两周没有待上课程</Text>
+        ) : null}
         {courses.length > 0 && hintVisible ? (
           <View style={styles.hintRow}>
-            <Text style={styles.hint}>课块直接显示教室与老师 · 长按编辑 · 点空格新增 · 左右滑动换周</Text>
+            <Text style={styles.hint}>点日期看全天 · 长按编辑 · 点空格新增 · 滑动换周</Text>
             <Pressable
               onPress={dismissHint}
               hitSlop={10}
@@ -203,20 +252,6 @@ export function WeekScreen({
               <Text style={styles.hintCloseText}>×</Text>
             </Pressable>
           </View>
-        ) : null}
-
-        {reminderEnabled ? (
-          <Pressable
-            onPress={onOpenSettings}
-            style={({ pressed }) => [styles.reminderLine, pressed && styles.pressed]}
-          >
-            <View style={styles.reminderDot} />
-            <Text style={styles.reminderText}>
-              课前提醒 · {describeLead(leadMinutes)}
-              {scheduledCount !== null && scheduledCount > 0 ? ` · 已排 ${scheduledCount} 条` : ''}
-            </Text>
-            <Text style={styles.reminderChevron}>›</Text>
-          </Pressable>
         ) : null}
 
         {courses.length === 0 ? (
@@ -230,6 +265,9 @@ export function WeekScreen({
 
         <WeekPager
           ref={pager}
+          todayIso={todayIso}
+          highlight={next ? { id: next.course.id, week: next.week } : undefined}
+          onDay={setDay}
           semester={semester}
           courses={courses}
           week={week}
@@ -240,6 +278,12 @@ export function WeekScreen({
           onPressBlank={onPressBlank}
         />
       </Animated.ScrollView>
+
+      {day && <DayPanel term={term} todos={todos} date={day} now={now}
+        close={() => setDay(null)}
+        open={(course) => { setDay(null); onPressCourse(course); }}
+        compare={() => { setFreeWeek(weekOfDate(day, semester)); setDay(null); }} />}
+      {freeWeek !== null && <FreePanel term={term} week={freeWeek} close={() => setFreeWeek(null)} />}
 
       {/* 周次直选：从第 1 周跳到第 12 周，以前要点 11 次箭头 */}
       <Modal
@@ -262,7 +306,7 @@ export function WeekScreen({
               showsVerticalScrollIndicator={false}
             >
               {Array.from({ length: semester.totalWeeks }, (_, i) => i + 1).map((w) => {
-                const isNow = w === currentWeek;
+                const isNow = w === actual;
                 const isPicked = w === week;
                 return (
                   <Pressable
@@ -308,17 +352,18 @@ export function WeekScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors, glassHeader, glassCard, backdropDim }) => StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
   body: { paddingBottom: 20 },
-  header: { paddingBottom: 6 },
+  header: { paddingBottom: 12 },
   veil: {
     ...glassHeader,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.line,
   },
   topRow: {
+    zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -327,11 +372,6 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   textBtnHit: { paddingVertical: 8, paddingLeft: 14 },
   textBtn: { fontSize: t.meta, fontWeight: '600', color: colors.link },
-  /**
-   * 唯一的主行动：给实色底而不是纯文字。
-   * 抬头薄纱没滚动时是全透的，字直接压在柔光照片上，赭红当字只有 3.36:1；
-   * 垫上 primary 实色底、字反白后 4.7:1，底色再花也不影响读。
-   */
   addBtn: {
     fontSize: t.meta,
     fontWeight: '700',
@@ -341,7 +381,10 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.pill,
   },
-  weekBlock: { paddingHorizontal: 16, marginTop: 6 },
+  signature: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  weekBlock: { paddingLeft: 16, marginTop: 6, flexDirection: 'row' },
+  // 给两位周次保留宽度，9 → 10 周不会挤动右边的钟楼。
+  weekText: { minWidth: 206, zIndex: 1 },
   weekLine: { flexDirection: 'row', alignItems: 'center' },
   arrowHit: {
     width: 40,
@@ -384,30 +427,32 @@ const styles = StyleSheet.create({
   reminderLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 6,
     marginHorizontal: 16,
     paddingVertical: 11,
     paddingHorizontal: 14,
     borderRadius: radius.card,
     ...glassCard,
   },
-  reminderDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.primary,
-    marginRight: 8,
-  },
-  reminderText: { flex: 1, fontSize: t.meta, color: colors.inkSoft },
+  rail: { width: 5, alignSelf: 'stretch', borderRadius: 3, marginRight: 12 },
+  focusLabel: { fontSize: t.meta, fontWeight: '700', color: colors.primaryInk },
+  focusName: { fontSize: t.title, fontWeight: '700', lineHeight: 23, color: colors.ink, marginTop: 3 },
+  focusRoom: { fontSize: t.meta, lineHeight: 18, color: colors.inkSoft, marginTop: 2 },
+  weather: { fontSize: t.micro, color: colors.inkSoft, maxWidth: '32%', paddingLeft: 6, lineHeight: 17, textAlign: 'right' },
+  freeText: { fontSize: t.meta, color: colors.inkSoft, paddingHorizontal: 18, paddingTop: 12 },
   reminderChevron: { fontSize: 16, color: colors.inkFaint, marginLeft: 6 },
   hintRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     marginTop: 10,
-    paddingLeft: 16,
-    paddingRight: 6,
+    backgroundColor: colors.glass,
+    borderRadius: radius.pill,
+    paddingVertical: 4,
+    marginHorizontal: 10,
+    paddingLeft: 10,
+    paddingRight: 4,
   },
-  hint: { flex: 1, fontSize: t.micro, lineHeight: 16, color: colors.inkFaint },
+  hint: { flex: 1, fontSize: t.micro, lineHeight: 16, color: colors.inkSoft },
   hintClose: { paddingHorizontal: 8, paddingVertical: 1 },
   hintCloseText: { fontSize: t.meta, lineHeight: 16, color: colors.inkFaint },
   empty: {
@@ -485,4 +530,4 @@ const styles = StyleSheet.create({
   pickerCellTextPicked: { color: colors.onPrimary },
   pickerClose: { alignSelf: 'center', paddingHorizontal: 20, paddingVertical: 10 },
   pickerCloseText: { fontSize: t.body, color: colors.inkSoft },
-});
+}));

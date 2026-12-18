@@ -51,7 +51,15 @@ export interface Course {
   /** 课块底色 'rgb' 或 '#RRGGBB' */
   color: string;
   note?: string;
+  bring?: string;
+  /** 教务原始课次。只记录跨周有区别的字段。 */
+  byWeek?: Record<number, { location?: string; teacher?: string }>;
+  /** 用户在整门课程表单里改过的字段，再导入时优先保留。 */
+  edited?: CourseField[];
 }
+
+export const COURSE_FIELDS = ['name', 'teacher', 'location', 'weekday', 'periodStart', 'periodEnd', 'weeks', 'color', 'note', 'bring'] as const;
+export type CourseField = typeof COURSE_FIELDS[number];
 
 export interface Semester {
   name: string;
@@ -76,9 +84,23 @@ export interface Todo {
   note?: string;
 }
 
-export interface AppData {
+export interface Exam {
+  id: string;
+  name: string;
+  date: string;
+  time: string;
+  room: string;
+}
+
+export interface Term {
   semester: Semester;
   courses: Course[];
+  exams?: Exam[];
+}
+
+export interface AppData extends Term {
+  history?: Term[];
+  previous?: Term;
   /** 旧存档没有这一项，读出来会补成空数组 */
   todos?: Todo[];
 }

@@ -24,15 +24,9 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps): Promise<
       semester: makeInitialSemester(),
       courses: [],
     };
-    renderWidget(renderTodayWidget(data, new Date(), widgetInfo.height));
+    renderWidget(renderTodayWidget(data, new Date(), widgetInfo.height, widgetInfo.width));
   } catch {
-    // 读不出来也要给个能看的空态，别让组件变成一片空白
-    renderWidget(
-      renderTodayWidget(
-        { semester: makeInitialSemester(), courses: [] },
-        new Date(),
-        widgetInfo.height
-      )
-    );
+    // 暂时读不到存档时保留桌面已有内容。
+    return;
   }
 }

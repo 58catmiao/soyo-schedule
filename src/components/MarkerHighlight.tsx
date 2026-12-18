@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { colors, radius, shadow } from '../theme';
+import { radius, shadow, themedStyles, useTheme } from '../theme';
 
 /**
  * 荧光笔标注卡（手绘质感）。
@@ -45,6 +45,8 @@ interface Props {
 }
 
 export function MarkerHighlight({ rows, caption }: Props) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [brush] = useState(() => new Animated.Value(0));
   const [ink] = useState(() => new Animated.Value(120));
   const [press] = useState(() => new Animated.Value(1));
@@ -181,7 +183,7 @@ export function MarkerHighlight({ rows, caption }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   card: {
     alignSelf: 'stretch',
     paddingVertical: 18,
@@ -225,4 +227,4 @@ const styles = StyleSheet.create({
   },
   waveWrap: { position: 'absolute', left: -4, right: -4, bottom: -7, height: 11 },
   caption: { fontSize: 12.5, lineHeight: 18, color: colors.inkFaint },
-});
+}));

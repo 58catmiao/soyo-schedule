@@ -1,11 +1,18 @@
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppData, Course, WEEKDAY_LABELS, Weekday } from './src/types';
-import { addDays, dateOf, parseISODate, toISODate, weekOfDate } from './src/schedule';
+import { addDays, atTime, dateOf, parseISODate, toISODate, weekOfDate } from './src/schedule';
 import { makeInitialSemester } from './src/seed';
 import { demoData, demoFlag, demoRequested } from './src/demo';
+import { editCourse, switchTerm, weekFor } from './src/library';
+import { Recovery } from './src/components/Recovery';
+import { ExamPanel } from './src/components/ExamPanel';
+import { sortedExams } from './src/day';
+import { LibraryPanel } from './src/components/LibraryPanel';
+import { useClock } from './src/hooks/useClock';
+import { useWeather } from './src/hooks/useWeather';
 import { loadData } from './src/storage';
 import { DEFAULT_PREFS, ReminderPrefs, loadPrefs, savePrefs } from './src/reminderPrefs';
 import { clampLead } from './src/reminders';
@@ -15,7 +22,7 @@ import {
   openBatteryOptimizationSettings,
 } from './src/permissions';
 import { describeDate } from './src/todos';
-import { colors, radius, type as t } from './src/theme';
+import { radius, type as t, themedStyles, useTheme } from './src/theme';
 import { AddCourseSheet } from './src/components/AddCourseSheet';
 import { AddTodoSheet } from './src/components/AddTodoSheet';
 import { CourseDetailSheet } from './src/components/CourseDetailSheet';
@@ -32,14 +39,8 @@ import { buildRecap, hasRecap } from './src/recap';
 import { pinTodayWidget, refreshTodayWidget } from './src/widget/refresh';
 import { safeBottom } from './src/safeArea';
 import { skinFor } from './src/skin';
-import {
-  Weather,
-  fetchWeather,
-  loadCachedWeather,
-  reminderLine,
-  saveWeather,
-} from './src/weather';
-import { currentCoords } from './src/location';
+import { campusFor } from './src/campus';
+import { requestWeatherLocation } from './src/location';
 import { SponsorSheet } from './src/components/SponsorSheet';
 import { openUpdate } from './src/updater';
 import { useReminderScheduling } from './src/hooks/useReminderScheduling';
@@ -71,25 +72,45 @@ const NOTICE_MS = 6000;
  * 这个标记丢了最多下次期末再弹一次，跟课表本身的重要性不是一回事，
  * 所以没往 storage.ts 里塞。
  */
-const RECAP_AUTO_KEY = 'soyo.recap.auto.v1';
+const RECAP_AUTO_KEY = 'soyo.recap.auto.v2.';
 
-async function loadRecapAutoShown(): Promise<boolean> {
+async function loadRecapAutoShown(start: string): Promise<boolean> {
   try {
-    return (await AsyncStorage.getItem(RECAP_AUTO_KEY)) === '1';
+    return (await AsyncStorage.getItem(RECAP_AUTO_KEY + start)) === '1';
   } catch {
     return false;
   }
 }
 
-async function markRecapAutoShown(): Promise<void> {
+async function markRecapAutoShown(start: string): Promise<void> {
   try {
-    await AsyncStorage.setItem(RECAP_AUTO_KEY, '1');
+    await AsyncStorage.setItem(RECAP_AUTO_KEY + start, '1');
   } catch {
     // 存不下就算了：最坏只是下次期末再弹一次，不该因为这个挡住回顾页
   }
 }
 
+// 首次进入挂载，之后保留滚动位置。隐藏时跳过时钟等来自父组件的更新。
+const Page = memo(function Page({ active, children }: { active: boolean; children: ReactNode }) {
+  const styles = useStyles();
+  const [visited, setVisited] = useState(active);
+  useEffect(() => {
+    if (active) setVisited(true);
+  }, [active]);
+  if (!visited && !active) return null;
+  return (
+    <View style={[styles.page, !active && styles.pageHidden]}
+      pointerEvents={active ? 'auto' : 'none'}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
+      {children}
+    </View>
+  );
+}, (prev, next) => !prev.active && !next.active);
+
 export default function App() {
+  const styles = useStyles();
+  const { dark } = useTheme();
   const bottomPad = safeBottom();
   const [data, setData] = useState<AppData | null>(null);
   /** 落盘：只有 commit 点过的改动才写；写失败会把提示翻到界面上，留一次重试 */
@@ -104,6 +125,8 @@ export default function App() {
   const [week, setWeek] = useState(1);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
+  const [examsVisible, setExamsVisible] = useState(false);
+  const [libraryVisible, setLibraryVisible] = useState(false);
   const [webImportVisible, setWebImportVisible] = useState(false);
   const [detail, setDetail] = useState<Course | null>(null);
   const [prefs, setPrefs] = useState<ReminderPrefs>(DEFAULT_PREFS);
@@ -121,10 +144,11 @@ export default function App() {
     periodStart: number;
     periodEnd: number;
   } | null>(null);
-  /** 今天的天气：取不到就是 null，提醒卡少一行天气而已，不影响提醒本身 */
-  const [weather, setWeather] = useState<Weather | null>(null);
-  /** 走表用的「现在」：顶端提醒卡靠它算还有几分钟上课，每 30 秒刷一次 */
-  const [clock, setClock] = useState<Date>(() => new Date());
+  const clock = useClock();
+  const today = toISODate(clock);
+  const [loadFailed, setLoadFailed] = useState<'data' | 'prefs' | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const weatherLine = useWeather(clock, !!data?.courses.length, !!prefs.localWeather);
   /**
    * 底部一次性提示：空课表点回顾、网页端开提醒、清空 / 导入后的撤销都走它。
    * 一套东西、一个位置，比每处各造一条 toast 好认，也不会跟 SaveFailedBanner 抢地方。
@@ -133,7 +157,7 @@ export default function App() {
   /** 提示条的自动收起定时器：换新提示前要清掉旧的，否则新的会被旧的提前收走 */
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 期末自动弹回顾只判一次；课表还空着时先不判，等导入后再看 */
-  const [recapAutoChecked, setRecapAutoChecked] = useState(false);
+  const [recapAutoChecked, setRecapAutoChecked] = useState<string>();
   /** 学期回顾：设置页里常驻的入口，期末那几周也会自动浮出来一次 */
   const [recapVisible, setRecapVisible] = useState(() => demoRequested() && demoFlag('recap'));
   const [sponsorVisible, setSponsorVisible] = useState(() => demoRequested() && demoFlag('sponsor'));
@@ -149,11 +173,7 @@ export default function App() {
     setData((prev) => (prev ? updater(prev) : prev));
   }, [markDirty]);
 
-  /**
-   * 弹一条底部提示，到点自己收掉。
-   * 撤销性质的操作（清空全部课程、网页导入整份覆盖）都是落盘即生效，
-   * 没有这条 6 秒的后悔药，手滑一次就找不回来了。
-   */
+  /** 存档里保留上一版，提示条提供一次快速撤销。 */
   const showNotice = useCallback((next: Notice) => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     setNotice(next);
@@ -181,13 +201,15 @@ export default function App() {
     permissionSheetVisible,
     setPermissionSheetVisible,
     scheduledCount,
+    scheduleError,
+    retrySchedule,
     testState,
     nextReminderLabel,
     invalidateSchedule,
     handleRequestNotifications,
     handleRequestExactAlarm,
     handleTestReminder,
-  } = useReminderScheduling(data, prefs, reminderLine(weather));
+  } = useReminderScheduling(data, prefs, weatherLine, today);
 
   const {
     todoSheetVisible,
@@ -207,30 +229,27 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const loadedPrefs = await loadPrefs();
-      if (!cancelled) setPrefs(loadedPrefs);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const loaded = await loadData();
+      const [saved, preferences] = await Promise.allSettled([loadData(), loadPrefs()]);
       if (cancelled) return;
-      // 第一次打开是空课表：不塞示例数据，让用户自己导入或用 ＋ 添加。
-      // 例外只有一个：开发版网页端带 ?demo=1（设计验收要看真实排版）
-      const next: AppData =
-        loaded ?? (demoRequested() ? demoData() : { semester: makeInitialSemester(), courses: [] });
+      if (preferences.status === 'rejected') { setLoadFailed('prefs'); return; }
+      if (saved.status === 'rejected') { setLoadFailed('data'); return; }
+      const next = saved.value ?? (demoRequested() ? demoData() : { semester: makeInitialSemester(), courses: [] });
+      setPrefs(preferences.value);
+      setWeek(weekFor(next.semester, new Date()));
       setData(next);
-      setWeek(clampWeek(weekOfDate(new Date(), next.semester), next.semester.totalWeeks));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    })().catch(() => {
+      if (!cancelled) setLoadFailed('data');
+    });
+    return () => { cancelled = true; };
+  }, [attempt]);
+
+  const currentWeek = data ? weekFor(data.semester, clock) : 1;
+  const formerWeek = useRef(currentWeek);
+  useEffect(() => {
+    const before = formerWeek.current;
+    formerWeek.current = currentWeek;
+    setWeek((w) => w === before ? currentWeek : w);
+  }, [currentWeek]);
 
   /** 总周数被改小之后，当前周可能已经越界，收回到有效范围里 */
   useEffect(() => {
@@ -247,32 +266,29 @@ export default function App() {
    * 课表还空着时不写标记 —— 等用户导入课表后再判一次，别把唯一一次机会烧在空课表上。
    */
   useEffect(() => {
-    if (!data || recapAutoChecked) return;
+    if (!data || recapAutoChecked === data.semester.startDate) return;
+    const start = data.semester.startDate;
     const totalWeeks = data.semester.totalWeeks;
-    const nowWeek = weekOfDate(new Date(), data.semester);
-    if (nowWeek < 1 || nowWeek > totalWeeks) {
-      // 开学前 / 学期结束后都不是「期末那几周」，这次打开就不用再等
-      setRecapAutoChecked(true);
-      return;
-    }
+    const nowWeek = weekOfDate(parseISODate(today), data.semester);
+    if (nowWeek < 1 || nowWeek > totalWeeks) return;
     if (nowWeek <= totalWeeks - 2) return;
 
     let cancelled = false;
     void (async () => {
-      if (await loadRecapAutoShown()) {
-        if (!cancelled) setRecapAutoChecked(true);
+      if (await loadRecapAutoShown(start)) {
+        if (!cancelled) setRecapAutoChecked(start);
         return;
       }
       if (!hasRecap(buildRecap(data.semester, data.courses))) return;
-      await markRecapAutoShown();
+      await markRecapAutoShown(start);
       if (cancelled) return;
-      setRecapAutoChecked(true);
+      setRecapAutoChecked(start);
       setRecapVisible(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, [data, recapAutoChecked]);
+  }, [data, recapAutoChecked, today]);
 
   /**
    * 安卓返回键：不在课表页时先回课表，再按一次才退出。
@@ -291,40 +307,24 @@ export default function App() {
     void refreshTodayWidget(data);
   }, [data]);
 
-  /**
-   * 天气：先把上次存下的填上（打开就有数字），再在后台取一次新的。
-   * 定位和取数都不该挡住界面，失败就用缓存顶着，提醒卡的天气那行少一行而已。
-   */
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const cached = await loadCachedWeather();
-      if (!cancelled && cached) setWeather(cached);
-      try {
-        const { coords } = await currentCoords();
-        const fresh = await fetchWeather(coords);
-        if (cancelled) return;
-        setWeather(fresh);
-        await saveWeather(fresh);
-      } catch {
-        // 取不到就算了：缓存还在就继续用，没缓存就只是不显示天气
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const updatePrefs = (patch: Partial<ReminderPrefs>) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    void savePrefs(next).catch(() => showNotice({ text: '偏好未保存，请检查存储空间后重试' }));
+  };
 
-  /** 走表：顶端提醒卡要判断「还有几分钟上课」，界面开着的时候每 30 秒对一次时间 */
-  useEffect(() => {
-    const timer = setInterval(() => setClock(new Date()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
+  const toggleLocation = async () => {
+    if (prefs.localWeather) {
+      updatePrefs({ localWeather: false });
+    } else if (await requestWeatherLocation()) {
+      updatePrefs({ localWeather: true });
+    } else {
+      showNotice({ text: '未获得定位权限，仍使用郑大校园天气' });
+    }
+  };
 
   const handleToggleReminders = (enabled: boolean) => {
-    const next = { ...prefs, enabled };
-    setPrefs(next);
-    void savePrefs(next);
+    updatePrefs({ enabled });
     // 网页预览没有通知通道（permission 会停在 'unsupported'）：开关照样存，
     // 但得在按下的这一刻说清「这里不会真的响」。否则旁边那个能调的旋钮
     // 和一句「已开启」就是在骗人 —— 网页端做到的只有排期预览，通知发不出去。
@@ -334,9 +334,7 @@ export default function App() {
   };
 
   const handleLeadChange = (minutes: number) => {
-    const next = { ...prefs, leadMinutes: clampLead(minutes) };
-    setPrefs(next);
-    void savePrefs(next);
+    updatePrefs({ leadMinutes: clampLead(minutes) });
     invalidateSchedule();
   };
 
@@ -351,22 +349,36 @@ export default function App() {
     setPinHintVisible(true);
   };
 
+  const openBlankSlot = useCallback((weekday: Weekday, period: number) => {
+    if (data) setSlot({ weekday, period, date: toISODate(dateOf(week, weekday, data.semester)) });
+  }, [data, week]);
+
+  const openEditCourse = useCallback((course: Course) => {
+    setDetail(null);
+    setEditing(data?.courses.find((c) => c.id === course.id) ?? course);
+    setSheetVisible(true);
+  }, [data?.courses]);
+
   if (!data) {
     return (
       <View style={styles.root}>
-        <StatusBar style="dark" />
+        <StatusBar style={dark ? "light" : "dark"} />
         <View style={styles.boot}>
           <Text style={styles.bootText}>soyo</Text>
+          {loadFailed && <Recovery prefsFailed={loadFailed === 'prefs'}
+            retry={() => { setLoadFailed(null); setAttempt((n) => n + 1); }} />}
         </View>
       </View>
     );
   }
 
   const { semester, courses } = data;
+  const nextExam = prefs.examMode
+    ? sortedExams(data.exams ?? []).find((x) => atTime(parseISODate(x.date), x.time) >= clock)
+    : undefined;
   const totalWeeks = semester.totalWeeks;
-  const currentWeek = clampWeek(weekOfDate(new Date(), semester), totalWeeks);
-  /** 底图跟着日期和学期周次自己换，用户不用选 */
-  const skin = skinFor(clock, semester);
+  const { scene, phase } = skinFor(clock, semester);
+  const campus = campusFor(scene, dark);
 
   /**
    * 空课表不弹回顾：一屏接一屏的空白没人想翻。
@@ -387,11 +399,6 @@ export default function App() {
     setSheetVisible(true);
   };
 
-  /** 点空白格：先问加课还是加待办，不直接替用户选 */
-  const openBlankSlot = (weekday: Weekday, period: number) => {
-    setSlot({ weekday, period, date: toISODate(dateOf(week, weekday, semester)) });
-  };
-
   const handleAddCourseFromSlot = () => {
     if (!slot) return;
     setAddPrefill({
@@ -409,12 +416,6 @@ export default function App() {
     setSlot(null);
   };
 
-  const openEditCourse = (course: Course) => {
-    setDetail(null);
-    setEditing(course);
-    setSheetVisible(true);
-  };
-
   /** 新增和编辑共用一个表单：id 已存在就替换 */
   const handleSaveCourse = (course: Course) => {
     commit((prev) => {
@@ -422,7 +423,7 @@ export default function App() {
       return {
         ...prev,
         courses: exists
-          ? prev.courses.map((c) => (c.id === course.id ? course : c))
+          ? prev.courses.map((c) => (c.id === course.id ? editCourse(c, course) : c))
           : [...prev.courses, course],
       };
     });
@@ -460,7 +461,7 @@ export default function App() {
       return;
     }
     const snapshot = { semester, courses };
-    commit((prev) => ({ ...prev, courses: [] }));
+    commit((prev) => switchTerm(prev, { semester, courses: [], exams: prev.exams }));
     invalidateSchedule();
     showNotice({
       text: `已清空 ${courses.length} 门课程`,
@@ -469,21 +470,14 @@ export default function App() {
     });
   };
 
-  const handleImported = (nextSemester: AppData['semester'], nextCourses: Course[]) => {
-    // 网页导入是整份替换，落盘即生效、没有确认那一步：先收一份导入前的课表，
-    // 走同一条撤销提示条，6 秒内点「撤销导入」就能回到原来那份。
-    const snapshot = { semester, courses };
-    // 顺手把待办保住：导入只带了学期和课程，原来的写法会连待办一起丢
-    commit((prev) => ({ ...prev, semester: nextSemester, courses: nextCourses }));
-    setWeek(clampWeek(weekOfDate(new Date(), nextSemester), nextSemester.totalWeeks));
-    setWebImportVisible(false);
-    // 课表整个换了，通知要重排
+  const applyLibrary = (next: AppData) => {
+    dismissNotice();
+    commit(() => next);
+    setLibraryVisible(false);
+    setWeek(weekFor(next.semester, clock));
     invalidateSchedule();
-    showNotice({
-      text: `已导入 ${nextCourses.length} 门课程，覆盖了原来的 ${courses.length} 门`,
-      actionLabel: '撤销导入',
-      onAction: () => restoreCourses(snapshot),
-    });
+    setTab('week');
+    showNotice({ text: `已载入 ${next.courses.length} 门课程，可在设置里查看备份` });
   };
 
   /**
@@ -512,11 +506,16 @@ export default function App() {
   };
 
   const handleShiftStart = (days: number) => {
+    const startDate = toISODate(addDays(parseISODate(semester.startDate), days));
+    if (data.history?.some((term) => term.semester.startDate === startDate)) {
+      showNotice({ text: '这个开学日已有课表，请从学期历史切换' });
+      return;
+    }
     commit((prev) => ({
       ...prev,
       semester: {
         ...prev.semester,
-        startDate: toISODate(addDays(parseISODate(prev.semester.startDate), days)),
+        startDate,
       },
     }));
     invalidateSchedule();
@@ -534,73 +533,48 @@ export default function App() {
   };
 
   return (
-    <View style={styles.root}>
-      {/* 季节底图：照片和薄纱在 scripts/bake-skin-assets.py 里已经合成在一张图上 */}
-      <Image source={skin.bg} style={styles.glow} resizeMode="cover" />
-      <StatusBar style="dark" />
+    <View style={[styles.root, { backgroundColor: campus.paper }]}>
+      <StatusBar style={dark ? "light" : "dark"} />
 
       <View style={styles.content}>
-        {/*
-          三个页签常驻挂载，只切显隐。
-          以前是 `tab === 'x' ? <X/> : null`：切到设置再回来，课表滚到哪、待办翻到哪天全丢了。
-          这里用绝对定位叠在一起 + opacity / pointerEvents 开关，而不是 display:none ——
-          后者会把滚动容器塌成 0 高，网页端回来时滚动位置也一起没了。
-          三页自身都没有常驻定时器，也不在挂载后发网络请求（设置页只是读一次导入日志），
-          所以挂着的代价只是多一份渲染，不会有后台任务在隐藏页上偷偷跑。
-        */}
-        <View
-          style={[styles.page, tab !== 'week' && styles.pageHidden]}
-          pointerEvents={tab === 'week' ? 'auto' : 'none'}
-          accessibilityElementsHidden={tab !== 'week'}
-          importantForAccessibility={tab === 'week' ? 'auto' : 'no-hide-descendants'}
-        >
+        <Page active={tab === 'week'}>
           <WeekScreen
+            campus={campus}
+            phase={phase}
             semester={semester}
             courses={courses}
             week={week}
             currentWeek={currentWeek}
-            reminderEnabled={prefs.enabled}
-            leadMinutes={prefs.leadMinutes}
-            scheduledCount={scheduledCount}
+            now={clock}
+            weather={weatherLine}
+            exam={nextExam}
+            onExams={() => setExamsVisible(true)}
             todos={data.todos ?? []}
             onWeekChange={(w) => setWeek(Math.min(Math.max(1, w), totalWeeks))}
-            onPressCourse={(c) => setDetail(c)}
+            onPressCourse={setDetail}
             onPressBlank={openBlankSlot}
-            onLongPressCourse={(c) => {
-              // 单击看详情、长按直接改：原来两个手势都只是打开详情，长按等于白按
-              setEditing(c);
-              setSheetVisible(true);
-            }}
+            onLongPressCourse={openEditCourse}
             onOpenImport={() => setWebImportVisible(true)}
-            onOpenSettings={() => setTab('settings')}
             onAddCourse={openAddCourse}
           />
-        </View>
+        </Page>
 
-        <View
-          style={[styles.page, tab !== 'todos' && styles.pageHidden]}
-          pointerEvents={tab === 'todos' ? 'auto' : 'none'}
-          accessibilityElementsHidden={tab !== 'todos'}
-          importantForAccessibility={tab === 'todos' ? 'auto' : 'no-hide-descendants'}
-        >
+        <Page active={tab === 'todos'}>
           <TodosScreen
+            campus={campus}
             todos={data.todos ?? []}
-            today={toISODate(new Date())}
+            today={today}
             onCreate={() => openNewTodo()}
             onOpenTodo={openTodo}
             onToggleTodo={toggleTodo}
             // 「清理已完成」也走同一条撤销，见 handleClearDone
             onClearDone={handleClearDone}
           />
-        </View>
+        </Page>
 
-        <View
-          style={[styles.page, tab !== 'settings' && styles.pageHidden]}
-          pointerEvents={tab === 'settings' ? 'auto' : 'none'}
-          accessibilityElementsHidden={tab !== 'settings'}
-          importantForAccessibility={tab === 'settings' ? 'auto' : 'no-hide-descendants'}
-        >
+        <Page active={tab === 'settings'}>
           <SettingsScreen
+            campus={campus}
             semester={semester}
             courseCount={courses.length}
             active={tab === 'settings'}
@@ -609,6 +583,10 @@ export default function App() {
             permission={permission}
             permissions={permissions}
             scheduledCount={scheduledCount}
+            scheduleError={scheduleError}
+            retrySchedule={retrySchedule}
+            onEvening={() => updatePrefs({ evening: !prefs.evening })}
+            onLocation={() => void toggleLocation()}
             nextReminderLabel={nextReminderLabel}
             testState={testState}
             onToggleReminders={handleToggleReminders}
@@ -618,6 +596,8 @@ export default function App() {
             }}
             onOpenPermissionGuide={() => setPermissionSheetVisible(true)}
             onOpenImport={() => setWebImportVisible(true)}
+            onExams={() => setExamsVisible(true)}
+            onLibrary={() => setLibraryVisible(true)}
             onOpenRecap={openRecap}
             // 空课表时设置页把「学期回顾」置灰；点进来也只会得到一条说明，见 openRecap
             recapDisabled={courses.length === 0}
@@ -643,7 +623,7 @@ export default function App() {
             }}
             onCancelInstall={cancelInstall}
           />
-        </View>
+        </Page>
       </View>
 
       {saveFailed ? <SaveFailedBanner onRetry={retrySave} /> : null}
@@ -674,8 +654,8 @@ export default function App() {
         <TabBar value={tab} onChange={setTab} />
       </View>
 
-      <AddCourseSheet
-        visible={sheetVisible}
+      {sheetVisible && <AddCourseSheet
+        visible
         semester={semester}
         courses={courses}
         initial={editing}
@@ -686,7 +666,7 @@ export default function App() {
           setAddPrefill(null);
         }}
         onSave={handleSaveCourse}
-      />
+      />}
 
       <SlotActionSheet
         visible={slot !== null}
@@ -697,15 +677,15 @@ export default function App() {
         onClose={() => setSlot(null)}
       />
 
-      <AddTodoSheet
-        visible={todoSheetVisible}
+      {todoSheetVisible && <AddTodoSheet
+        visible
         date={todoDate}
-        today={toISODate(new Date())}
+        today={today}
         initial={editingTodo}
         onClose={closeTodoSheet}
         onSave={saveTodo}
         onDelete={editingTodo ? () => deleteTodo(editingTodo.id) : undefined}
-      />
+      />}
 
       <PermissionSheet
         visible={permissionSheetVisible}
@@ -736,36 +716,54 @@ export default function App() {
         onDelete={handleDelete}
       />
 
-      <WebImportSheet
-        visible={webImportVisible}
-        semester={semester}
-        onClose={() => setWebImportVisible(false)}
-        onImported={handleImported}
-      />
+      {examsVisible && <ExamPanel exams={data.exams ?? []} now={clock}
+        enabled={!!prefs.examMode} reminders={prefs.enabled}
+        toggle={() => updatePrefs({ examMode: !prefs.examMode })}
+        close={() => setExamsVisible(false)}
+        save={(exams) => commit((prev) => ({ ...prev, exams }))} />}
 
-      <RecapScreen
-        visible={recapVisible}
+      {libraryVisible && <LibraryPanel data={data} close={() => setLibraryVisible(false)} apply={applyLibrary} />}
+
+      {webImportVisible && <WebImportSheet
+        visible
+        current={data}
+        onClose={() => setWebImportVisible(false)}
+        onImported={(term) => {
+          applyLibrary(switchTerm(data, term));
+          showNotice({
+            text: `已导入 ${term.courses.length} 门课程`,
+            actionLabel: '撤销导入',
+            onAction: () => {
+              commit((prev) => ({ ...data, todos: prev.todos }));
+              setWeek(weekFor(semester, clock));
+            },
+          });
+        }}
+      />}
+
+      {recapVisible && <RecapScreen
+        campus={campus}
+        visible
         semester={semester}
         courses={courses}
         onClose={() => setRecapVisible(false)}
-      />
+      />}
 
-      <SponsorSheet visible={sponsorVisible} onClose={() => setSponsorVisible(false)} />
+      {sponsorVisible && <SponsorSheet visible onClose={() => setSponsorVisible(false)} />}
 
-      <PinHintModal
-        visible={pinHintVisible}
+      {pinHintVisible && <PinHintModal
+        visible
         accepted={pinAccepted}
         onClose={() => setPinHintVisible(false)}
-      />
+      />}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  glow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
   content: { flex: 1 },
-  /** 页签容器：三页叠在同一块区域上，靠 pageHidden 切显隐（见上面那段注释） */
+  /** 保留每个页签的滚动位置。 */
   page: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   pageHidden: { opacity: 0 },
   /**
@@ -797,4 +795,4 @@ const styles = StyleSheet.create({
   },
   boot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bootText: { fontSize: 20, fontWeight: '700', color: colors.ink, letterSpacing: 4 },
-});
+}));

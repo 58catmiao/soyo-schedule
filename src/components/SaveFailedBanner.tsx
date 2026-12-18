@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, type as t } from '../theme';
+import { radius, type as t, themedStyles } from '../theme';
 
 interface Props {
   onRetry: () => void;
@@ -12,6 +12,7 @@ interface Props {
  * 只会以为 App 在吃数据。贴在标签栏上方，三个页签都看得见。
  */
 export function SaveFailedBanner({ onRetry }: Props) {
+  const styles = useStyles();
   return (
     <View style={styles.banner}>
       <Text style={styles.text}>这次改动没存到本地，内容还在当前界面</Text>
@@ -28,7 +29,7 @@ export function SaveFailedBanner({ onRetry }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -46,4 +47,4 @@ const styles = StyleSheet.create({
   retryHit: { paddingHorizontal: 8, paddingVertical: 4 },
   retry: { fontSize: t.meta + 0.5, fontWeight: '700', color: colors.danger },
   pressed: { opacity: 0.7 },
-});
+}));

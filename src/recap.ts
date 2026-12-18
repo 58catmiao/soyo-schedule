@@ -48,6 +48,9 @@ export interface RecapStats {
   periodCounts: number[];
   /** 每周课时，下标 0 = 第 1 周，长度 = 总周数（设计稿那排柱子） */
   weekCounts: number[];
+  heat: number[][];
+  fullDays: number;
+  bySubject: { name: string; count: number }[];
   /** 有早八的周（1 起，升序），早八页的点阵按它点亮 */
   earlyWeeks: number[];
   /** 早八按星期几分，下标 0 = 周一 */
@@ -123,6 +126,9 @@ export function buildRecap(semester: Semester, courses: Course[]): RecapStats {
   const totalWeeks = Math.max(0, Math.floor(semester.totalWeeks));
   const periodTotal = Math.max(0, semester.periods.length);
   const weekCounts: number[] = [];
+  const subjects = new Map<string, number>();
+  const heat = Array.from({ length: totalWeeks }, () => Array<number>(7).fill(0));
+  let fullDays = 0;
   const periodCounts = Array.from({ length: periodTotal }, () => 0);
   const earlyWeekdays = Array.from({ length: 7 }, () => 0);
   const earlyWeekSet = new Set<number>();
@@ -139,6 +145,7 @@ export function buildRecap(semester: Semester, courses: Course[]): RecapStats {
     totalSessions += inWeek.length;
 
     for (const course of inWeek) {
+      subjects.set(course.name, (subjects.get(course.name) ?? 0) + 1);
       const spanStart = Math.max(1, Math.min(course.periodStart, course.periodEnd));
       const spanEnd = Math.max(course.periodStart, course.periodEnd);
       for (let p = spanStart; p <= Math.min(spanEnd, periodTotal); p += 1) {
@@ -217,6 +224,9 @@ export function buildRecap(semester: Semester, courses: Course[]): RecapStats {
         if (!names[p - 1]) names[p - 1] = slice.name;
       }
     }
+    const occupied = names.filter(Boolean).length;
+    heat[Math.floor(key / DAY_STRIDE) - 1][key % DAY_STRIDE - 1] = occupied;
+    if (periodTotal && occupied >= periodTotal) fullDays++;
     const keep = (start: number, end: number) => {
       const length = end - start + 1;
       if (length <= longestStreak) return;
@@ -247,6 +257,9 @@ export function buildRecap(semester: Semester, courses: Course[]): RecapStats {
 
   return {
     totalSessions,
+    heat,
+    fullDays,
+    bySubject: [...subjects].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     busiestWeek,
     busiestWeekCount,
     busiestWeekDays,

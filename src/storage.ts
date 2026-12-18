@@ -1,39 +1,24 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppData, Todo } from './types';
+import { parseData } from './library';
+import { AppData } from './types';
 
 const KEY = 'soyo.data.v1';
+const RECOVERY = 'soyo.data.recovery.v1';
 
-/** 旧存档 / 手改过的档可能缺字段或混进脏数据，读的时候统一收拾一遍 */
-function normalizeTodos(value: unknown): Todo[] {
-  if (!Array.isArray(value)) return [];
-  const out: Todo[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== 'object') continue;
-    const t = item as Partial<Todo>;
-    if (typeof t.id !== 'string' || typeof t.title !== 'string') continue;
-    if (typeof t.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.date)) continue;
-    out.push({
-      id: t.id,
-      title: t.title,
-      date: t.date,
-      done: t.done === true,
-      note: typeof t.note === 'string' ? t.note : undefined,
-    });
-  }
-  return out;
+export async function loadRecovery() {
+  const raw = await AsyncStorage.getItem(RECOVERY);
+  return raw === null ? null : parseData(raw);
 }
 
+/** 只有键不存在才是首次安装。I/O 错误和损坏数据由启动页拦截。 */
 export async function loadData(): Promise<AppData | null> {
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AppData;
-    if (!parsed || !parsed.semester || !Array.isArray(parsed.courses)) return null;
-    return { ...parsed, todos: normalizeTodos(parsed.todos) };
-  } catch {
-    return null;
-  }
+  const raw = await AsyncStorage.getItem(KEY);
+  if (raw !== null) return parseData(raw);
+  if (await loadRecovery()) throw new Error('主存档缺失，仍有恢复副本');
+  return null;
 }
+
+let writes = Promise.resolve(true);
 
 /**
  * 落盘。失败返回 false，不再静默吞掉：
@@ -41,10 +26,13 @@ export async function loadData(): Promise<AppData | null> {
  * 只会以为 App 在吃数据。调用方负责把 false 变成一条可见提示。
  */
 export async function saveData(data: AppData): Promise<boolean> {
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(data));
+  writes = writes.then(async () => {
+    const json = JSON.stringify(data);
+    parseData(json);
+    await AsyncStorage.setItem(KEY, json);
+    // 单独保留已校验的副本，主键损坏时须在启动页明确选择恢复。
+    await AsyncStorage.setItem(RECOVERY, json).catch(() => {});
     return true;
-  } catch {
-    return false;
-  }
+  }).catch(() => false);
+  return writes;
 }

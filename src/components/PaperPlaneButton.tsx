@@ -18,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { colors, radius, type as t } from '../theme';
+import { radius, type as t, themedStyles, useTheme } from '../theme';
 
 /**
  * 成功色：theme 里没有「完成」这一档，而且只有这颗按钮用，
@@ -54,6 +54,8 @@ export function PaperPlaneButton({
   onSend,
   disabled = false,
 }: PaperPlaneButtonProps) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   /** 成功态只用来换无障碍标签，视觉全部由动画值负责 */
   const [done, setDone] = useState(false);
 
@@ -460,7 +462,7 @@ export function PaperPlaneButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles(({ colors }) => StyleSheet.create({
   stage: {
     width: PILL_W,
     height: PILL_H,
@@ -523,4 +525,4 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
   },
-});
+}));

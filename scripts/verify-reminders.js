@@ -86,12 +86,16 @@ check('课名太长时教室让到正文，标题只留课名', () => {
   assert.strictEqual(p[0].title, '毛泽东思想和中国特色社会主义理论体系概论');
   assert.strictEqual(p[0].body, '教一201');
 });
-check('有天气时正文就是那句天气', () => {
-  const p = buildReminders([mondayCourse], semester, friday, {
+check('同一天有天气时正文就是那句天气', () => {
+  const p = buildReminders([mondayCourse], semester, new Date(2026, 10, 9, 6), {
     ...options,
     weatherLine: '☀️ 4–11℃ 晴·加衣',
   });
   assert.strictEqual(p[0].body, '☀️ 4–11℃ 晴·加衣');
+});
+check('周五的天气不写进下周一的通知', () => {
+  const p = buildReminders([mondayCourse], semester, friday, { ...options, weatherLine: '雨' });
+  assert.strictEqual(p[0].body, '08:00 上课');
 });
 check('天气串是空串时也退回上课时刻（?? 挡不住空串）', () => {
   const p = buildReminders([mondayCourse], semester, friday, { ...options, weatherLine: '' });

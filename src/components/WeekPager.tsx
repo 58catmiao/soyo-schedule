@@ -53,6 +53,9 @@ interface Props {
   semester: Semester;
   courses: Course[];
   week: number;
+  todayIso: string;
+  highlight?: { id: string; week: number };
+  onDay: (date: Date) => void;
   onWeekChange: (week: number) => void;
   onPressCourse: (course: Course) => void;
   onLongPressCourse: (course: Course) => void;
@@ -76,6 +79,9 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
     semester,
     courses,
     week,
+    todayIso,
+    highlight,
+    onDay,
     onWeekChange,
     onPressCourse,
     onLongPressCourse,
@@ -312,6 +318,9 @@ export const WeekPager = forwardRef<WeekPagerHandle, Props>(function WeekPager(
                 semester={semester}
                 courses={courses}
                 week={w}
+                todayIso={todayIso}
+                onDay={onDay}
+                highlight={highlight?.week === w ? highlight.id : undefined}
                 onPressCourse={onPressCourse}
                 onLongPressCourse={onLongPressCourse}
                 todos={todos}

@@ -2,17 +2,17 @@
   "expo": {
     "name": "soyo",
     "slug": "soyo",
-    "version": "1.12.6",
+    "version": "1.13.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.soyo.timetable"
     },
     "android": {
       "package": "com.soyo.timetable",
-      "versionCode": 38,
+      "versionCode": 39,
       "adaptiveIcon": {
         "backgroundColor": "#78AB5F",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -44,7 +44,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "soyo 用你的位置取当天天气，只用来给你看今天要不要带伞，坐标不会上传。"
+          "locationWhenInUsePermission": "开启所在地天气后，soyo 会将保留两位小数的经纬度发给 Open-Meteo 查询天气。默认仅查询郑大校园。"
         }
       ],
       [
